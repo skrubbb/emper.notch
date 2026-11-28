@@ -69,15 +69,17 @@ public enum IslandGeometry {
     public static func contentInsets(_ c: IslandConfig, clearance: CGFloat = 0) -> Insets {
         if c.style == .island {
             // Floating island: no flares; even margins all round, below a physical notch when it sits behind one.
-            let m: CGFloat = 16
+            // 0.1.4: the far margin matches the side margins (was 16 against 20).
+            let m: CGFloat = 20
             // Round 27: left/right: the tab column hugs the screen side as closely as it sits to the content.
-            if c.edge == .left { return Insets(top: m, leading: verticalAttachedInset(c), bottom: m, trailing: m + 4) }
-            if c.edge == .right { return Insets(top: m, leading: m + 4, bottom: m, trailing: verticalAttachedInset(c)) }
-            return Insets(top: clearance > 0 ? clearance + 6 : m, leading: m + 4, bottom: m, trailing: m + 4)
+            if c.edge == .left { return Insets(top: m, leading: verticalAttachedInset(c), bottom: m, trailing: m) }
+            if c.edge == .right { return Insets(top: m, leading: m, bottom: m, trailing: verticalAttachedInset(c)) }
+            return Insets(top: clearance > 0 ? clearance + 6 : m, leading: m, bottom: m, trailing: m)
         }
         let side = openFlare + margin
         let attached = clearance > 0 ? clearance + 6 : 10
-        let far: CGFloat = 14
+        // 0.1.4: the far margin equals the visible side margin (`margin`, the sides add the flare); was 14.
+        let far: CGFloat = margin
         switch c.edge {
         case .top: return Insets(top: attached, leading: side, bottom: far, trailing: side)
         case .bottom: return Insets(top: far, leading: side, bottom: 10, trailing: side)

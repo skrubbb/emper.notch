@@ -31,9 +31,9 @@ struct GeometryTests {
     @Test func expandedSizeAddsInsetsAndTabBar() {
         let c = IslandConfig.defaults(for: .top, notch: CGSize(width: 185, height: 32))
         let s = IslandGeometry.expandedSize(content: CGSize(width: 200, height: 100), config: c, tabBar: true, clearance: 32)
-        // Sides: flare 10 + margin 18 each, but never under the minimum open width. Top clears the notch + 6. Bottom 14.
+        // Sides: flare 10 + margin 18 each, but never under the minimum open width. Top clears the notch + 6. Bottom = margin (18).
         #expect(near(s.width, Double(IslandGeometry.minOpenWidth)))
-        #expect(near(s.height, 100 + (32 + 6) + 14 + IslandGeometry.tabBarHeight + IslandGeometry.tabSpacing))
+        #expect(near(s.height, 100 + (32 + 6) + IslandGeometry.margin + IslandGeometry.tabBarHeight + IslandGeometry.tabSpacing))
         let wide = IslandGeometry.expandedSize(content: CGSize(width: 500, height: 100), config: c, tabBar: true, clearance: 32)
         #expect(near(wide.width, 556))
         // No notch: tabs go up to 10 pt from the top.
@@ -354,7 +354,7 @@ struct LyricsTests {
     let f = IslandGeometry.panelFrame(for: c, maxSize: open, in: screen)
     #expect(IslandGeometry.islandRect(size: open, config: c, panel: f).minX == 6)
     #expect(IslandGeometry.islandRect(size: idle, config: c, panel: f).minY == 6)
-    #expect(IslandGeometry.contentInsets(c).top == 16)
+    #expect(IslandGeometry.contentInsets(c).top == 20)
     #expect(IslandGeometry.contentInsets(c, clearance: 32).top == 38)
 }
 
