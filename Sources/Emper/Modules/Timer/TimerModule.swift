@@ -177,7 +177,7 @@ struct TideMainView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.islandFill)
                     .frame(width: 62, height: 32)
-                    .background(Capsule().fill(Color.primary))
+                    .background(PrimaryPill())
                     .contentShape(Capsule())
             }
             .buttonStyle(PressScaleStyle())
@@ -245,7 +245,7 @@ struct TideSideView: View {
                             Image(systemName: t.isRunning ? "pause.fill" : "play.fill")
                                 .font(.system(size: 10, weight: .bold)).foregroundStyle(Color.islandFill)
                                 .frame(width: 30, height: 20)
-                                .background(Capsule().fill(Color.primary))
+                                .background(PrimaryPill())
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(PressScaleStyle())

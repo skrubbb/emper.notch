@@ -72,6 +72,8 @@ public enum HomeLayout {
     /// the Emper's outline narrows around it with a smooth curve.
     /// Round 27: 0.9 (was 0.8) so the main slot's overhang is half as deep.
     public static let verticalSideRatio: CGFloat = 0.9
+    /// Inner margin of a placeholder card (side cards, and the main slot's invisible card).
+    public static let cardInset: CGFloat = 8
     public static var verticalSideWidth: CGFloat { (verticalWidth * verticalSideRatio).rounded() }
     /// Length of a 1× side slot along the row/column.
     public static func sideBase(_ c: IslandConfig) -> CGFloat {

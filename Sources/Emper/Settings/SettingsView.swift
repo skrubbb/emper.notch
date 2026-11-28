@@ -332,9 +332,9 @@ private struct GeneralPage: View {
                 Row("Theme") {
                     Picker("Theme", selection: Binding(get: { store.config.theme },
                                                        set: { v in store.setGlobal { $0.theme = v } })) {
-                        ForEach([IslandTheme.system, .dark, .light], id: \.self) { Text($0.name).tag($0) }
+                        ForEach([IslandTheme.system, .dark, .light, .test], id: \.self) { Text($0.name).tag($0) }
                     }
-                    .segmentedRow(width: 220)
+                    .segmentedRow(width: 280)
                 }
             }
             Card("Mission Control") {

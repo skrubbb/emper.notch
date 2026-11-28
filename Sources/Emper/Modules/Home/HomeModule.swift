@@ -73,7 +73,11 @@ struct HomeRow: View {
                                     if target != i { model.onHomeSlots(HomeLayout.swapped(slots, i, target)) }
                                 })
                     } else if i == m {
-                        mainView(slot: slots[i]).modifier(StaggerIn(order: 0, edge: c.edge, gen: model.openCount))
+                        // 0.1.4: the main slot is an invisible card with the side cards' inner margin
+                        // (Pang: content used to touch the slot edges). The timer draws its own card.
+                        mainView(slot: slots[i])
+                            .padding(slots[i] == ModuleRegistry.timerID ? 0 : HomeLayout.cardInset)
+                            .modifier(StaggerIn(order: 0, edge: c.edge, gen: model.openCount))
                     } else {
                         SideCard(model: model, id: slots[i]).modifier(StaggerIn(order: abs(i - m), edge: c.edge, gen: model.openCount))
                     }
@@ -126,10 +130,11 @@ struct SideCard: View {
     @ObservedObject var model: IslandModel
     let id: String
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var look = EmperLook.shared
     private var dark: Bool { scheme == .dark }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: look.test ? TestStyle.cardRadius : 14, style: .continuous)
         Group {
             if let e = model.features[id] {
                 if let compact = e.compact {
@@ -147,11 +152,16 @@ struct SideCard: View {
             }
         }
         // The timer's liquid fills the card edge to edge.
-        .padding(id == ModuleRegistry.timerID ? 0 : 8)
+        .padding(id == ModuleRegistry.timerID ? 0 : HomeLayout.cardInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Round 23: a step darker on the dark Emper (was 7 % / 8 %); light theme keeps its contrast.
-        .background(shape.fill(Color.primary.opacity(dark ? 0.045 : 0.07)))
-        .overlay(shape.strokeBorder(Color.primary.opacity(dark ? 0.06 : 0.08), lineWidth: 1))
+        .background {
+            if look.test { shape.fill(TestStyle.cardFill) } else { shape.fill(Color.primary.opacity(dark ? 0.045 : 0.07)) }
+        }
+        .overlay {
+            if look.test { shape.strokeBorder(TestStyle.cardRim, lineWidth: 1) }
+            else { shape.strokeBorder(Color.primary.opacity(dark ? 0.06 : 0.08), lineWidth: 1) }
+        }
         .clipShape(shape)
     }
 }

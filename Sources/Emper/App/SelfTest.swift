@@ -399,6 +399,10 @@ enum SelfTest {
     /// visual check without screen capture. Temp config, simulated track, real cursor ignored.
     static func render(manager: IslandManager, store: ConfigStore, dock: DockMonitor, to dir: URL) {
         manager.followsRealPointer = false
+        // 0.1.4: EMPER_RENDER_THEME=test renders the trial look.
+        if let t = ProcessInfo.processInfo.environment["EMPER_RENDER_THEME"].flatMap(IslandTheme.init(rawValue:)) {
+            store.setGlobal { $0.theme = t }
+        }
         NowPlaying.shared.offline = true
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard let screen = NSScreen.screens.first, let c = manager.controller(for: screen, edge: .top) else { exit(1) }

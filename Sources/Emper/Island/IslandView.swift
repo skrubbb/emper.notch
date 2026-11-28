@@ -344,6 +344,7 @@ final class TabDrag: ObservableObject {
 /// Icon-only tabs. The open tab is a solid accent pill; the name shows as a tooltip.
 /// Pencil mode: drag tabs to reorder them (Home stays first) and, when Home is on, add placeholders.
 struct TabBar: View {
+    @ObservedObject private var look = EmperLook.shared
     @ObservedObject var model: IslandModel
     /// Round 29: left/right Empers split the bar: `.tabs` in the column, `.controls` in the floating pill.
     enum Part { case all, tabs, controls }
@@ -433,7 +434,13 @@ struct TabBar: View {
             .frame(width: vertical ? IslandGeometry.tabBarHeight : Self.tabWidth,
                    height: vertical ? Self.tabWidth : IslandGeometry.tabBarHeight)
             // Round 23: movable tabs in pencil mode get a lighter fill, no dashed hairline (jaggy on 1x screens).
-            .background(Capsule().fill(selected ? Self.accent : Color.primary.opacity(canMove ? 0.14 : 0.07)))
+            .background {
+                if selected && look.test {
+                    Capsule().fill(TestStyle.blue).shadow(color: TestStyle.blueGlow.opacity(0.45), radius: 6)
+                } else {
+                    Capsule().fill(selected ? Self.accent : Color.primary.opacity(canMove ? 0.14 : 0.07))
+                }
+            }
             .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.55))
             .contentShape(Capsule())
             .help(Self.label(tab.name) + (canMove ? " · click to remove, drag to reorder" : ""))

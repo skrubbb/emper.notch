@@ -59,7 +59,7 @@ struct MusicView: View {
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 control("backward.fill") { np.command("previous track") }
-                control(np.isPlaying ? "pause.fill" : "play.fill", size: 18) { np.command("playpause") }
+                MainPlayButton()
                 control("forward.fill") { np.command("next track") }
                 Spacer(minLength: 0)
             }
@@ -92,7 +92,7 @@ struct MusicView: View {
                 HStack(spacing: 4) {
                     SourceBadge()
                     control("backward.fill") { np.command("previous track") }
-                    control(np.isPlaying ? "pause.fill" : "play.fill", size: 18) { np.command("playpause") }
+                    MainPlayButton()
                     control("forward.fill") { np.command("next track") }
                     dismissButton
                 }
@@ -119,6 +119,29 @@ struct MusicView: View {
     }
 }
 
+/// Play/pause of the main music view. Test theme (0.1.4): a blue→cyan pill with a soft glow.
+struct MainPlayButton: View {
+    @ObservedObject var np = NowPlaying.shared
+    @ObservedObject private var look = EmperLook.shared
+    var body: some View {
+        Button { np.command("playpause") } label: {
+            if look.test {
+                Image(systemName: np.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 44, height: 28)
+                    .background(Capsule().fill(TestStyle.blue).shadow(color: TestStyle.blueGlow.opacity(0.5), radius: 7))
+                    .contentShape(Capsule())
+                    .padding(.horizontal, 2)
+            } else {
+                Image(systemName: np.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18))
+                    .frame(width: 32, height: 28).contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(PressScaleStyle())
+        .help(np.isPlaying ? "Pause" : "Play")
+    }
+}
+
 /// Progress bar you can click or drag to jump; the time labels follow the drag, the player seeks on release.
 /// Thin at rest; under the pointer it thickens and shows a knob that grows while dragged.
 struct ProgressRow: View {
@@ -131,6 +154,7 @@ private struct ProgressRowBody: View {
     @ObservedObject var np = NowPlaying.shared
     @ObservedObject var pointer: PointerState
     @StateObject private var scrub = DragState()
+    @ObservedObject private var look = EmperLook.shared
 
     var body: some View {
         // Once a second (the times shown are whole seconds); was 2 Hz.
@@ -138,7 +162,12 @@ private struct ProgressRowBody: View {
             let dur = max(np.duration, 1)
             let pos = scrub.fraction.map { $0 * dur } ?? min(max(np.currentPosition, 0), dur)
             HStack(spacing: 8) {
-                Text(Self.time(pos))
+                // Test theme: the elapsed time takes the accent gradient.
+                if look.test {
+                    Text(Self.time(pos)).foregroundStyle(TestStyle.blue).fontWeight(.semibold)
+                } else {
+                    Text(Self.time(pos))
+                }
                 GeometryReader { g in
                     SeekTrack(fraction: pos / dur, dragging: scrub.dragging, hovering: pointer.seekHover)
                         .onAppear { pointer.seekFrame = g.frame(in: .global) }

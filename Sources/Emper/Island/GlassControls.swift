@@ -51,6 +51,7 @@ struct SeekTrack: View {
     let fraction: Double
     let dragging: Bool
     let hovering: Bool
+    @ObservedObject private var look = EmperLook.shared
 
     var body: some View {
         let active = dragging || hovering
@@ -61,7 +62,14 @@ struct SeekTrack: View {
             let x = w * min(max(fraction, 0), 1)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.2)).frame(height: trackH)
-                Capsule().fill(Color.primary.opacity(active ? 1 : 0.8)).frame(width: max(x, trackH), height: trackH)
+                Group {
+                    if look.test {
+                        Capsule().fill(TestStyle.blue).shadow(color: TestStyle.blueGlow.opacity(0.5), radius: 3)
+                    } else {
+                        Capsule().fill(Color.primary.opacity(active ? 1 : 0.8))
+                    }
+                }
+                .frame(width: max(x, trackH), height: trackH)
                 Circle().fill(Color.primary)
                     .frame(width: knob, height: knob)
                     .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
