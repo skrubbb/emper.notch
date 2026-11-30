@@ -30,8 +30,12 @@ final class IslandModel: ObservableObject {
     @Published var isLive = false
     @Published var tabs: [ModuleEntry] = []
     @Published var selectedID = ""
-    /// Target size of the island shape; the view springs towards it.
+    /// Target size of the island shape (hover, hitbox and tests use this one).
     @Published var size: CGSize = .zero
+    /// Size the shape is drawn at this frame: springs towards `size` (see SizeSpring).
+    @Published var drawSize: CGSize = .zero
+    /// Last open size: the open content keeps it while it fades out, so it is not re-laid out into the idle size.
+    var openSize: CGSize = .zero
     /// Screen frame of the panel window, so the view can place the island along the edge.
     @Published var panelFrame: CGRect = .null
     /// Width of the lyric line shown inside the live activity (nil = no lyric).
@@ -146,6 +150,9 @@ final class IslandController {
     /// Set by the manager: applies a change to this island's saved config.
     var onEdit: ((inout IslandConfig) -> Void) -> Void = { _ in }
     private var bag = Set<AnyCancellable>()
+    private lazy var sizeSpring = SizeSpring(model: model, host: panel.contentView)
+    /// Set while a Pencil-mode drag rebuilds: the size jumps with the pointer instead of springing.
+    private var snapSize = false
 
     init(config: IslandConfig, area: CGRect, clearance: CGFloat, hold: Bool) {
         self.area = area
@@ -171,7 +178,9 @@ final class IslandController {
             var t = Transaction(); t.disablesAnimations = true
             withTransaction(t) {
                 change(&self.model.config)
+                self.snapSize = true
                 self.rebuild()
+                self.snapSize = false
             }
         }
         model.isLive = liveNow
@@ -378,9 +387,14 @@ final class IslandController {
         }
         else if model.timerLive { s = IslandGeometry.timerIdleSize(c) }
         else { s = IslandGeometry.collapsedSize(c) }
-        if s != model.size { model.size = s }
+        if model.isExpanded { model.openSize = s }
+        if s != model.size {
+            model.size = s
+            if snapSize { sizeSpring.snap(to: s) } else { sizeSpring.go(to: s) }
+        }
         refreshHitbox()
     }
+
 
     private func refreshHitbox() {
         guard showHitbox else {
@@ -623,7 +637,7 @@ final class IslandController {
         var holes: [CGRect] = []
         let timerButton: CGFloat = 36   // play/pause (22) + its padding at the trailing end
         if model.showsLive {
-            let pad = IslandGeometry.livePad(), art = IslandGeometry.liveArt(c)
+            let pad = IslandGeometry.livePad(c), art = IslandGeometry.liveArt(c)
             let m0 = r.minX
             let m1 = model.dualIdle ? r.maxX - IslandGeometry.timerChip : r.maxX
             holes.append(hole(m0, m0 + pad + art + 3))          // artwork
@@ -673,6 +687,7 @@ final class IslandController {
     }
 
     func close() {
+        sizeSpring.stop()
         collapseWork?.cancel()
         openWork?.cancel()
         KeyCatcher.shared.release(from: self)

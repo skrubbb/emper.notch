@@ -116,11 +116,14 @@ public enum IslandGeometry {
     public static func liveArt(_ c: IslandConfig) -> CGFloat { max(liveDepth(c) - 12, 12) }
 
     /// Clear space between the live activity's outer edge (past the flare) and the artwork / bars.
-    public static func livePad() -> CGFloat { CGFloat(IslandConfig.notchFlare) + 14 }
+    /// 0.1.4 (Pang): equals the clear space above and below the artwork (was 14 past the flare).
+    public static func livePad(_ c: IslandConfig) -> CGFloat {
+        (c.style == .island ? 0 : CGFloat(IslandConfig.notchFlare)) + (liveDepth(c) - liveArt(c)) / 2
+    }
 
     /// Width of each "wing" beside the idle shape: pad + artwork + 8.
     public static func liveWing(_ c: IslandConfig) -> CGFloat {
-        livePad() + 8 + liveArt(c)
+        livePad(c) + 8 + liveArt(c)
     }
 
     /// Lyrics sit in the live activity's row on top/bottom islands only (vertical text is unreadable).
@@ -137,7 +140,7 @@ public enum IslandGeometry {
         }
         let base = CGFloat(c.collapsedWidth) + 2 * wing
         guard let lw = lyricWidth, lw > 0 else { return CGSize(width: base, height: depth) }
-        let pad = livePad()
+        let pad = livePad(c)
         // Round 23: small line under the notch: the Emper gets a strip deeper and only as wide as the line needs.
         if notch && below {
             // Round 24, Island style: the line has its own pill, so the body keeps its length; the pill

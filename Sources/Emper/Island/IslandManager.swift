@@ -129,7 +129,6 @@ final class IslandManager {
                              fullScreen: store.config.showInFullScreen, showHitbox: store.hitboxKey == key(screen, edge),
                              dockCovered: dockCovers)
                     c.panel.appearance = store.config.theme.appearance
-                    if EmperLook.shared.test != (store.config.theme == .test) { EmperLook.shared.test = store.config.theme == .test }
                     c.setHidden(store.config.hideInMissionControl && SpaceWatcher.shared.missionControl)
                     c.setCompact(c2.shrunk || (store.config.showInFullScreen && SpaceWatcher.shared.fullScreen.contains(screen.emperID)))
                 }

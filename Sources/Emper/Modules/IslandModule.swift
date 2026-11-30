@@ -43,7 +43,7 @@ enum ModuleRegistry {
     /// v0.1.0 release scope: only these features are shown. The other features stay fully in the code and are
     /// switched on again with `defaults write com.skrubbb.emper showExperimental -bool true` (or the
     /// `--experimental` launch argument; self-test and render runs always show everything).
-    static let releaseIDs: Set<String> = [homeID, musicID, screenshotsID, noteID]
+    static let releaseIDs: Set<String> = [homeID, musicID, screenshotsID, noteID, statsID]  // stats: 0.2.0
     static let showExperimental: Bool = {
         let a = CommandLine.arguments
         return UserDefaults.standard.bool(forKey: "showExperimental")
@@ -90,11 +90,16 @@ enum ModuleRegistry {
 
     /// Home tab of a top/bottom island: the placeholder row (main slot + side slots). Side slots exist
     /// only on Home, so this is the widest tab.
+    static let homeLyricsExtra: CGFloat = 7
     static func homeRow(_ c: IslandConfig) -> CGSize {
         let along = HomeLayout.length(c)
         // Left/right Empers: the row is a column (round 23).
+        // Lyrics under the main-slot music player need 7 pt more than the row has: the Emper grows
+        // downwards instead of the cards overflowing the bottom margin (Pang 0.1.4).
+        let lyrics = NowPlaying.shared.lyricsEnabled && c.homeSlots.indices.contains(c.homeMainIndex)
+            && c.homeSlots[c.homeMainIndex] == musicID
         return c.edge.isVertical ? CGSize(width: HomeLayout.verticalWidth, height: along)
-            : CGSize(width: along, height: IslandGeometry.moduleHeight)
+            : CGSize(width: along, height: IslandGeometry.moduleHeight + (lyrics ? homeLyricsExtra : 0))
     }
 
     /// Any other tab: just the main size (the open island shrinks to it when you leave Home).

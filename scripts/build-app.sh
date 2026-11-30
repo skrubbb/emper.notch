@@ -4,11 +4,19 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
-APP="build/Emper.app"
+# `./scripts/build-app.sh dev` builds the test app "Emper Dev.app" (bundle id com.skrubbb.emper.dev, own
+# settings folder, no update checks; see AppFlavor.swift). No argument builds the release Emper.app.
+ID="com.skrubbb.emper"; NAME="Emper"
+if [ "${1:-}" = "dev" ]; then ID="com.skrubbb.emper.dev"; NAME="Emper Dev"; fi
+APP="build/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Emper" "$APP/Contents/MacOS/Emper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+if [ "$NAME" != "Emper" ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ID" -c "Set :CFBundleName $NAME" \
+    -c "Set :CFBundleDisplayName $NAME" "$APP/Contents/Info.plist"
+fi
 cp Resources/Emper.icns "$APP/Contents/Resources/Emper.icns"
 cp Resources/logo/emper-symbol.png "$APP/Contents/Resources/emper-symbol.png"
 # MediaRemote helper (system-wide now playing); loaded by /usr/bin/perl, see SystemMedia.swift.
@@ -24,6 +32,6 @@ done
 codesign --force --sign - "$APP/Contents/Frameworks/Sparkle.framework"
 # Ad-hoc signature, local use only. Round 28: the designated requirement names the bundle id instead of
 # the default cdhash, so the Accessibility permission survives a rebuild (a cdhash changes every build).
-codesign --force --sign - -r='designated => identifier "com.skrubbb.emper"' "$APP"
+codesign --force --sign - -r="designated => identifier \"$ID\"" "$APP"
 
 echo "Built $(pwd)/$APP"

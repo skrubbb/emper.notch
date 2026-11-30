@@ -10,10 +10,12 @@ final class MusicModule: IslandModule {
 struct ArtworkView: View {
     @ObservedObject var np = NowPlaying.shared
     let size: CGFloat
+    /// Corner radius as a share of the size (idle live activity: rounder, Pang 0.1.4).
+    var round: CGFloat = 0.22
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22).fill(Color.primary.opacity(0.12))
+            RoundedRectangle(cornerRadius: size * round).fill(Color.primary.opacity(0.12))
             if let img = np.artwork {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
             } else {
@@ -21,7 +23,7 @@ struct ArtworkView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+        .clipShape(RoundedRectangle(cornerRadius: size * round))
         .animation(.easeOut(duration: 0.25), value: np.artwork != nil)
     }
 }
@@ -73,7 +75,7 @@ struct MusicView: View {
     }
 
     private var wide: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 Button { np.openPlayer() } label: {
                 HStack(spacing: 12) {
@@ -97,12 +99,15 @@ struct MusicView: View {
                     dismissButton
                 }
             }
+            // Top/bottom Empers (0.1.4): header a bit higher, progress a bit lower, more room for lyrics.
+            .padding(.top, -4)
                 if np.lyricsEnabled {
-                    LyricsView().frame(maxHeight: .infinity)
+                    // Takes the room it is given (the Home row grows 7 pt for it) and never pushes the card taller.
+                    LyricsView().frame(minHeight: 0, maxHeight: .infinity).clipped()
                 } else {
                     Spacer(minLength: 0)
                 }
-                ProgressRow()
+                ProgressRow().padding(.bottom, -4)
         }
         .foregroundStyle(Color.primary)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -113,29 +118,20 @@ struct MusicView: View {
     private func control(_ symbol: String, size: CGFloat = 14, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size))
-                .frame(width: 32, height: 28).contentShape(Rectangle())
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
     }
 }
 
-/// Play/pause of the main music view. Test theme (0.1.4): a blue→cyan pill with a soft glow.
+/// Play/pause of the main music view.
 struct MainPlayButton: View {
     @ObservedObject var np = NowPlaying.shared
-    @ObservedObject private var look = EmperLook.shared
     var body: some View {
         Button { np.command("playpause") } label: {
-            if look.test {
-                Image(systemName: np.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 44, height: 28)
-                    .background(Capsule().fill(TestStyle.blue).shadow(color: TestStyle.blueGlow.opacity(0.5), radius: 7))
-                    .contentShape(Capsule())
-                    .padding(.horizontal, 2)
-            } else {
-                Image(systemName: np.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18))
-                    .frame(width: 32, height: 28).contentShape(Rectangle())
-            }
+            Image(systemName: np.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18))
+                .frame(width: 32, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .help(np.isPlaying ? "Pause" : "Play")
@@ -154,7 +150,6 @@ private struct ProgressRowBody: View {
     @ObservedObject var np = NowPlaying.shared
     @ObservedObject var pointer: PointerState
     @StateObject private var scrub = DragState()
-    @ObservedObject private var look = EmperLook.shared
 
     var body: some View {
         // Once a second (the times shown are whole seconds); was 2 Hz.
@@ -162,12 +157,7 @@ private struct ProgressRowBody: View {
             let dur = max(np.duration, 1)
             let pos = scrub.fraction.map { $0 * dur } ?? min(max(np.currentPosition, 0), dur)
             HStack(spacing: 8) {
-                // Test theme: the elapsed time takes the accent gradient.
-                if look.test {
-                    Text(Self.time(pos)).foregroundStyle(TestStyle.blue).fontWeight(.semibold)
-                } else {
-                    Text(Self.time(pos))
-                }
+                Text(Self.time(pos))
                 GeometryReader { g in
                     SeekTrack(fraction: pos / dur, dragging: scrub.dragging, hovering: pointer.seekHover)
                         .onAppear { pointer.seekFrame = g.frame(in: .global) }
@@ -265,12 +255,12 @@ struct LiveActivityView: View {
         // Idle play/pause button (outside the hover zone, so it never opens the island).
         let bars = LivePlayButton(art: art)
         // Visible gap between the wing's outer edge and its content (past the flare).
-        let pad = IslandGeometry.livePad()
+        let pad = IslandGeometry.livePad(config)
         let gap = IslandGeometry.lyricGap
         Group {
             if config.edge.isVertical {
                 VStack(spacing: 0) {
-                    ArtworkView(size: art)
+                    ArtworkView(size: art, round: 0.34)
                     Spacer(minLength: 0)
                     bars
                 }
@@ -279,7 +269,7 @@ struct LiveActivityView: View {
                 // Artwork and bars beside the notch; the line itself is drawn by the surface (strip or pill).
                 // Island style keeps the body its usual length even when the pill under it is wider.
                 HStack(spacing: 0) {
-                    ArtworkView(size: art)
+                    ArtworkView(size: art, round: 0.34)
                     Spacer(minLength: 0)
                     bars.frame(width: art)
                 }
@@ -290,7 +280,7 @@ struct LiveActivityView: View {
             } else if lyricWidth != nil, notch {
                 let body = CGFloat(config.collapsedWidth)
                 HStack(spacing: 0) {
-                    ArtworkView(size: art)
+                    ArtworkView(size: art, round: 0.34)
                     Spacer(minLength: 0)
                     IdleLyricLine(alignment: .leading)
                         .frame(width: max((size.width - body) / 2 - gap - gap - art - pad, 0))
@@ -300,7 +290,7 @@ struct LiveActivityView: View {
                 .padding(.horizontal, pad)
             } else {
                 HStack(spacing: 0) {
-                    ArtworkView(size: art)
+                    ArtworkView(size: art, round: 0.34)
                     if lyricWidth != nil {
                         IdleLyricLine(alignment: .center)
                             .frame(maxWidth: .infinity)
@@ -326,10 +316,12 @@ struct LivePlayButton: View {
 
     var body: some View {
         Button { np.command("playpause") } label: {
+            // 0.1.4 (Pang): a round frame the size of the cover, so its margins match the cover's.
             Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: max(art * 0.55, 9), weight: .bold))
+                .font(.system(size: max(art * 0.42, 8), weight: .bold))
                 .frame(width: art, height: art)
-                .contentShape(Rectangle())
+                .background(Circle().fill(Color.primary.opacity(0.14)))
+                .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
         .help(np.isPlaying ? "Pause" : "Play")

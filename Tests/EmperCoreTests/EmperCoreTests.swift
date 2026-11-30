@@ -103,7 +103,7 @@ struct GeometryTests {
         let c = IslandConfig.defaults(for: .top, notch: CGSize(width: 185, height: 32))
         let l = IslandGeometry.liveSize(c)
         #expect(l.height == 32)
-        #expect(near(l.width, c.collapsedWidth + 96))
+        #expect(near(l.width, c.collapsedWidth + 80))   // 0.1.4: side gap = top/bottom gap (6)
     }
 
     @Test func sideIslandsAttachToTheirEdge() {

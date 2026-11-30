@@ -22,7 +22,7 @@ public enum StyleChoice: String, Codable, Sendable, CaseIterable {
 /// Island colours. System follows macOS light/dark. Test (0.1.4): trial look, dark with soft cards and
 /// gradient accents; the other three stay as they are.
 public enum IslandTheme: String, Codable, Sendable, CaseIterable {
-    case system, dark, light, test
+    case system, dark, light
 }
 
 /// Bottom edge: one island in the middle, or islands flush in the corners beside the Dock.

@@ -17,8 +17,7 @@ final class QuickNote: ObservableObject {
         if a.contains("--selftest") || a.contains("--render") || a.contains("--bench") {
             return FileManager.default.temporaryDirectory.appendingPathComponent("emper-test-quick-note.txt")
         }
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Emper/quick-note.txt")
+        return AppFlavor.supportURL("quick-note.txt")
     }
 
     private init() {

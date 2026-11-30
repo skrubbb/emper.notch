@@ -77,9 +77,9 @@ struct HomeRow: View {
                         // (Pang: content used to touch the slot edges). The timer draws its own card.
                         mainView(slot: slots[i])
                             .padding(slots[i] == ModuleRegistry.timerID ? 0 : HomeLayout.cardInset)
-                            .modifier(StaggerIn(order: 0, edge: c.edge, gen: model.openCount))
+                            .modifier(StaggerIn(order: v ? 1 : 0, edge: c.edge, gen: model.openCount))
                     } else {
-                        SideCard(model: model, id: slots[i]).modifier(StaggerIn(order: abs(i - m), edge: c.edge, gen: model.openCount))
+                        SideCard(model: model, id: slots[i]).modifier(StaggerIn(order: abs(i - m) + (v ? 1 : 0), edge: c.edge, gen: model.openCount))
                     }
                 }
                 // Round 26: side slots on a left/right Emper are 4/5 wide, kept against the screen side.
@@ -115,13 +115,26 @@ struct HomeRow: View {
         if let e = model.features[slot] {
             e.view.id(slot)
         } else {
-            VStack(spacing: 4) {
-                Image(systemName: "square.dashed").font(.system(size: 18))
-                Text("Empty placeholder · use ✎ to pick a feature").font(.system(size: 10))
-            }
-            .foregroundStyle(Color.primary.opacity(0.35))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            EmptySlotHint()
         }
+    }
+}
+
+/// What an empty placeholder (main or side) shows. The pencil is the same glyph as the Edit button.
+struct EmptySlotHint: View {
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "square.dashed").font(.system(size: 18))
+            (Text("Empty placeholder · use ") + Text(Image(systemName: "pencil")).fontWeight(.semibold)
+                + Text(" to pick a feature"))
+                .font(.system(size: 10))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(Color.primary.opacity(0.35))
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -130,11 +143,9 @@ struct SideCard: View {
     @ObservedObject var model: IslandModel
     let id: String
     @Environment(\.colorScheme) private var scheme
-    @ObservedObject private var look = EmperLook.shared
-    private var dark: Bool { scheme == .dark }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: look.test ? TestStyle.cardRadius : 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ConsoleStyle.cardRadius, style: .continuous)
         Group {
             if let e = model.features[id] {
                 if let compact = e.compact {
@@ -148,21 +159,15 @@ struct SideCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                Color.clear
+                EmptySlotHint()
             }
         }
         // The timer's liquid fills the card edge to edge.
         .padding(id == ModuleRegistry.timerID ? 0 : HomeLayout.cardInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Round 23: a step darker on the dark Emper (was 7 % / 8 %); light theme keeps its contrast.
-        .background {
-            if look.test { shape.fill(TestStyle.cardFill) } else { shape.fill(Color.primary.opacity(dark ? 0.045 : 0.07)) }
-        }
-        .overlay {
-            if look.test { shape.strokeBorder(TestStyle.cardRim, lineWidth: 1) }
-            else { shape.strokeBorder(Color.primary.opacity(dark ? 0.06 : 0.08), lineWidth: 1) }
-        }
         .clipShape(shape)
+        // The well and its rim sit outside the clip, so the rim can run around the card.
+        .background { WellFill(shape: shape, rim: model.config.edge) }
     }
 }
 
@@ -355,10 +360,12 @@ final class SettleFlag: ObservableObject {
 struct SettleIn: ViewModifier {
     let gen: Int
     let edge: IslandEdge
+    /// How far the closing edge travels (open size minus idle size along the edge's axis).
+    var travel: CGFloat = 7
     @StateObject private var flag = SettleFlag()
 
     func body(content: Content) -> some View {
-        let d: CGFloat = flag.big ? 7 : 0
+        let d: CGFloat = flag.big ? travel : 0
         let o: CGSize = switch edge {
         case .top: CGSize(width: 0, height: d)
         case .bottom: CGSize(width: 0, height: -d)
@@ -371,7 +378,7 @@ struct SettleIn: ViewModifier {
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { flag.big = true }
                 DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.62)) { flag.big = false }
+                    withAnimation(IslandMotion.collapse) { flag.big = false }
                 }
             }
     }

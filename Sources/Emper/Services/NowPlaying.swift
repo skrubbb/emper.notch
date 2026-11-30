@@ -200,7 +200,15 @@ final class NowPlaying: ObservableObject {
     /// System detection (any app). Spotify / Music lines are skipped: their own notifications cover them.
     /// The app that starts playing takes over; a paused or stopped app only updates itself.
     func applySystem(_ i: SystemMedia.Info) {
-        guard !offline, !i.bundle.isEmpty, musicViaSystem || Player(rawValue: i.bundle) == nil else { return }
+        guard !offline else { return }
+        // Nobody holds Now Playing any more (no app, no track): the app it came from let go of it, e.g.
+        // Telegram after a voice message or video. Dropping this line left that track stuck (Pang 0.2.0).
+        if i.bundle.isEmpty {
+            guard i.title.isEmpty, let old = systemSource else { return }
+            if Player(rawValue: old) != nil { lostNowPlaying(old) } else { clear(); systemSource = nil }
+            return
+        }
+        guard musicViaSystem || Player(rawValue: i.bundle) == nil else { return }
         if dismissed == i.bundle { if i.playing { dismissed = nil } else { return } }
         let mine = systemSource == i.bundle
         if i.title.isEmpty {
@@ -310,6 +318,22 @@ final class NowPlaying: ObservableObject {
         guard !hasTrack else { return false }
         applySystem(info(true))
         return hasTrack && isPlaying && dismissed == nil
+    }
+
+    /// Self-test hook: Telegram plays a voice message, then lets go of Now Playing (empty line): it is cleared.
+    func selfTestReleased() -> Bool {
+        let saved = (offline, systemAudioOn, scriptingAllowed, lyricsEnabled)
+        lyricsEnabled = false; scriptingAllowed = false; systemAudioOn = true; offline = false
+        defer {
+            clear(); systemSource = nil; dismissed = nil
+            offline = saved.0; systemAudioOn = saved.1; scriptingAllowed = saved.2; lyricsEnabled = saved.3
+        }
+        applySystem(.init(bundle: "com.tdesktop.Telegram", playing: true, title: "Voice message", artist: "Pang",
+                          album: "", duration: 12, elapsed: 0, timestamp: nil, artwork: nil))
+        guard hasTrack, systemSource == "com.tdesktop.Telegram" else { return false }
+        applySystem(.init(bundle: "", playing: false, title: "", artist: "", album: "",
+                          duration: 0, elapsed: 0, timestamp: nil, artwork: nil))
+        return !hasTrack && systemSource == nil
     }
 
     /// Self-test hook: pretend this source is playing.

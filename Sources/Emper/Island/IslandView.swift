@@ -23,12 +23,16 @@ extension IslandEdge {
 
 /// Motion tuning in one place.
 enum IslandMotion {
-    /// Open / tab switch / live: quick with a little overshoot.
-    static let expand = Animation.spring(response: 0.3, dampingFraction: 0.74)
-    /// Close: critically damped, settles in ~0.35 s (plus the 0.12 s hover-exit delay).
-    static let collapse = Animation.spring(response: 0.26, dampingFraction: 1)
+    /// Open / tab switch / live: quick with a small overshoot, about 3 % (Pang 0.2.0: a third of 0.1.4's 9.5 %).
+    static let expandSpring = (response: 0.34, damping: 0.74)
+    static let expand = Animation.spring(response: expandSpring.response, dampingFraction: expandSpring.damping)
+    /// Close: a small overshoot below the idle size, then back, about 2 % (Pang 0.2.0: a third of 0.1.4's 6.3 %).
+    static let collapseSpring = (response: 0.3, damping: 0.775)
+    static let collapse = Animation.spring(response: collapseSpring.response, dampingFraction: collapseSpring.damping)
     static let contentIn = Animation.easeOut(duration: 0.18).delay(0.04)
     static let contentOut = Animation.easeIn(duration: 0.07)
+    /// Idle content after a close fades in from this far below its spot (Pang 0.1.4: not from the open bottom).
+    static let settleTravel: CGFloat = 8
 }
 
 struct IslandRootView: View {
@@ -47,7 +51,7 @@ struct IslandRootView: View {
     /// only where a screen side (or the menu bar) would cut it.
     static func shift(_ model: IslandModel) -> CGSize {
         guard !model.panelFrame.isNull, !model.config.area.isNull else { return .zero }
-        return IslandGeometry.alongShift(size: model.size, config: model.config, panel: model.panelFrame, reach: model.addSlotReach)
+        return IslandGeometry.alongShift(size: model.drawSize, config: model.config, panel: model.panelFrame, reach: model.addSlotReach)
     }
 
     /// Vertical offset of the side pill from the Emper's middle: level with the main slot on Home.
@@ -58,7 +62,7 @@ struct IslandRootView: View {
         let f = HomeLayout.frames(c)
         let mi = c.homeMainIndex
         guard f.indices.contains(mi) else { return 0 }
-        return (ins.top + f[mi].x + f[mi].width / 2).rounded() - model.size.height / 2
+        return (ins.top + f[mi].x + f[mi].width / 2).rounded() - model.drawSize.height / 2
     }
 
     var body: some View {
@@ -68,16 +72,16 @@ struct IslandRootView: View {
         // "+" sits level with the placeholder row, not the middle of the whole Emper (tab bar and notch shift it).
         let ins = IslandGeometry.contentInsets(c, clearance: model.clearance)
         let bar = IslandGeometry.tabBarHeight + IslandGeometry.tabSpacing
-        let rowH = max(model.size.height - ins.top - ins.bottom - bar, 0)
+        let rowH = max(model.drawSize.height - ins.top - ins.bottom - bar, 0)
         let rowMid = (c.edge == .bottom ? ins.top : ins.top + bar) + rowH / 2
         // Whole-point centre so the 22-pt circle and its glyph land on whole pixels (crisp on 1x screens).
-        let addSlotY = rowMid.rounded() - model.size.height / 2
+        let addSlotY = rowMid.rounded() - model.drawSize.height / 2
         // Round 27: left/right Emper: "+" sits over the side-slot column (beside the tab column), not the whole Emper.
         let sideMid = ins.leading + IslandGeometry.tabBarHeight + IslandGeometry.tabGap(c) + HomeLayout.verticalSideWidth / 2
-        let addSlotX = v ? ((c.edge == .left ? sideMid : model.size.width - (ins.trailing + IslandGeometry.tabBarHeight
-            + IslandGeometry.tabGap(c) + HomeLayout.verticalSideWidth / 2)).rounded() - model.size.width / 2) : 0
+        let addSlotX = v ? ((c.edge == .left ? sideMid : model.drawSize.width - (ins.trailing + IslandGeometry.tabBarHeight
+            + IslandGeometry.tabGap(c) + HomeLayout.verticalSideWidth / 2)).rounded() - model.drawSize.width / 2) : 0
         IslandSurface(model: model)
-            .frame(width: model.size.width, height: model.size.height)
+            .frame(width: model.drawSize.width, height: model.drawSize.height)
             // Pencil on Home: "+ placeholder" floats on its own just outside each end of the Emper.
             .overlay(alignment: .leading) {
                 if addSlots, !v { AddSlotButton(model: model, left: true).offset(x: -30, y: addSlotY).transition(.opacity.combined(with: .scale(scale: 0.6))) }
@@ -95,20 +99,31 @@ struct IslandRootView: View {
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: addSlots)
             // Round 29: left/right Emper: pencil and settings float in a pill beside the Emper, level with the main slot.
             .overlay(alignment: c.edge == .left ? .trailing : .leading) {
-                if v, model.isExpanded {
-                    SideControlsPill(model: model)
-                        .offset(x: c.edge == .left ? IslandGeometry.sidePillRoom : -IslandGeometry.sidePillRoom,
-                                y: Self.pillY(model))
-                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                // The fade is scoped to the pill. Applied to the whole Emper (as before 0.1.4) it overrode the
+                // body's spring on every open: a 0.16 s ease-out with no bounce (measured, Pang 0.1.4).
+                ZStack {
+                    if v, model.isExpanded {
+                        SideControlsPill(model: model)
+                            // Arrival is the pill's own morph (SideControlsPill); the close runs it backwards:
+                            // back to a circle, a little towards the screen edge, fading (Pang 0.1.4).
+                            .transition(.asymmetric(insertion: .identity,
+                                                    removal: .modifier(active: SidePillOut(p: 0, toEdge: c.edge == .left ? -1 : 1),
+                                                                       identity: SidePillOut(p: 1, toEdge: c.edge == .left ? -1 : 1))))
+                    }
                 }
+                // The shift sits outside the transition: offset inside it left the close mask at the unshifted
+                // spot, so only a 4-pt sliver of the pill showed (Pang 0.2.0).
+                .offset(x: c.edge == .left ? IslandGeometry.sidePillRoom : -IslandGeometry.sidePillRoom,
+                        y: Self.pillY(model))
+                .animation(.easeOut(duration: 0.16), value: model.isExpanded)
             }
-            .animation(.easeOut(duration: 0.16), value: model.isExpanded)
             // Floating style: lifted off the edge by the gap (the corner inset is in the panel's position).
             .padding(Self.gapEdges(c.edge), CGFloat(c.edgeGap))
             .offset(Self.shift(model))
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.addSlotReach)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: c.edge.alignment)
-            .animation(model.isExpanded || model.isLive ? IslandMotion.expand : IslandMotion.collapse, value: model.size)
+            .animation(!SizeSpring.native ? nil : model.isExpanded || model.isLive ? IslandMotion.expand : IslandMotion.collapse,
+                       value: model.drawSize)
             .environment(\.islandPointer, model.pointer)
             .environment(\.islandVertical, c.edge.isVertical)
             .overlay(alignment: .topLeading) {
@@ -150,13 +165,16 @@ struct IslandSurface: View {
         let floating = c.style == .island
         let dual = !open && model.toast == nil && model.dualIdle
         // Round 24: idle lyric under a built-in notch (strip under the music part, or a detached pill).
-        let size = model.size
+        // Shape at the springing size; idle content and the lyric pill at the target size, so they sit in
+        // their final place at once instead of riding the shrinking frame (the 0.1.4 sideways slide).
+        let size = model.drawSize
+        let target = model.size
         let lyricRect: CGRect? = !open && model.toast == nil && model.showsLive && model.lyricsBelow
-            ? model.lyricWidth.map { IslandGeometry.lyricBelowRect(c, size: size, lyricWidth: $0, dual: dual) } : nil
+            ? model.lyricWidth.map { IslandGeometry.lyricBelowRect(c, size: target, lyricWidth: $0, dual: dual) } : nil
         let depth = IslandGeometry.liveDepth(c)
         // Round 26: open left/right Emper on Home: the outline narrows around the 4/5-wide side slots.
         let column: AnyShape? = open && c.edge.isVertical && model.selectedID == ModuleRegistry.homeID
-            && c.homeSlots.count > 1 ? Self.homeColumn(c, size: size, clearance: model.clearance, floating: floating) : nil
+            && c.homeSlots.count > 1 ? Self.homeColumn(c, size: target, clearance: model.clearance, floating: floating) : nil
         let body: AnyShape = column ?? (dual
             ? AnyShape(DualIdleShape(edge: c.edge, style: c.style, cornerRadius: c.cornerRadius, flare: IslandConfig.notchFlare,
                                      pad: IslandGeometry.timerChip, neck: IslandGeometry.timerNeck))
@@ -165,16 +183,17 @@ struct IslandSurface: View {
                                 flare: open ? IslandGeometry.openFlare : IslandConfig.notchFlare,
                                 style: c.style, anchor: c.anchor)))
         // Round 25: with the pill reserved, the body keeps its plain size on top; the pill is its own layer.
-        let shape: AnyShape = lyricRect != nil
-            ? AnyShape(BodyOnTopShape(body: body, bodyWidth: dual ? size.width : IslandGeometry.liveSize(c, notch: true).width,
-                                      bodyHeight: depth))
-            : body
+        // `full` is the idle size it closes to (the target), not the springing size: with the springing size the
+        // body sat at its idle size from the first frame, so the notch Emper with a lyric strip lost its close.
+        let shape = BodyOnTopShape(body: body, bodyWidth: dual ? target.width : IslandGeometry.liveSize(c, notch: true).width,
+                                   bodyHeight: depth, full: target, from: model.openSize.height, on: lyricRect != nil)
         // The shape alone decides the island's size; content sits in an overlay so it can never
         // inflate the idle island.
         ZStack(alignment: .topLeading) {
         shape
-            .fill(Color.islandFill)
-            .opacity(open || model.isLive || model.timerLive || model.toast != nil ? 1 : c.idleOpacity)
+            // One gradient look, idle and open (Pang 0.1.4): nothing swaps on hover, the shape rides its spring.
+            // The body is drawn below, unclipped; this clear shape only sizes the content and its clip.
+            .fill(Color.clear)
             .overlay(alignment: c.edge.alignment) {
                 ZStack(alignment: c.edge.alignment) {
                     if open {
@@ -201,7 +220,7 @@ struct IslandSurface: View {
                                 }
                             }
                         }
-                        .frame(width: size.width, height: size.height, alignment: .topLeading)
+                        .frame(width: target.width, height: target.height, alignment: .topLeading)
                         .transition(.opacity.animation(.easeOut(duration: 0.18)))
                     } else if model.timerLive {
                         TideIdleStrip(config: c, compact: model.compactTimer)
@@ -209,14 +228,26 @@ struct IslandSurface: View {
                     }
                 }
                 // The idle content takes its final place at once instead of riding the shrinking frame
-                // (that ride was the sideways slide); SettleIn then gives it its own small rise.
-                .animation(open ? IslandMotion.expand : nil, value: model.size)
-                .modifier(SettleIn(gen: model.closeCount, edge: c.edge))
+                // (that ride was the sideways slide); SettleIn then fades it up from a few points below its
+                // spot, straight along the closing edge (Pang 0.1.4: not from the open Emper's bottom).
+                .animation(open && SizeSpring.native ? IslandMotion.expand : nil, value: model.drawSize)
+                .modifier(SettleIn(gen: model.closeCount, edge: c.edge,
+                                   travel: IslandMotion.settleTravel))
             }
             .clipShape(shape)
-            // Shadow only for the floating style (a notch is flush to the edge, its shadow was invisible but
-            // still re-blurred every frame of the open animation, the GPU spike on hover).
-            .shadow(color: .black.opacity(floating ? 0.3 : 0), radius: floating ? (open ? 8 : 4) : 0, y: 3)
+            // The body: the shape filled with the gradient, outside the clip. Clipped (a flat fill plus a
+            // gradient layer under the clip mask) the ends of a thin Emper came out squared at rest, and on the
+            // first frame of an open the stale mask stretched them to points with a 1-px line above and below
+            // (Pang 0.2.0).
+            .background {
+                Group {
+                    shape.fill(ConsoleStyle.bodyFill(c.edge))
+                }
+                    .opacity(open || model.isLive || model.timerLive || model.toast != nil ? 1 : c.idleOpacity)
+            }
+            // Thin shadow, floating only (experiment, Pang 0.2.0): the blur is redone on every frame of the
+            // spring, so a small radius keeps it cheap; one radius for idle and open, no jump on hover.
+            .shadow(color: .black.opacity(floating ? 0.25 : 0), radius: floating ? 2 : 0, y: 1.5)
             // Round 25: the lyric's own pill. Its place is fixed while the song has lyrics; hover and
             // instrumental parts only fade it, so the Emper never changes size for them.
             if let r = lyricRect {
@@ -224,7 +255,7 @@ struct IslandSurface: View {
                     .padding(.horizontal, 12)
                     .frame(width: r.width, height: r.height)
                     .background(Capsule(style: .continuous).fill(Color.islandFill))
-                    .shadow(color: .black.opacity(floating ? 0.3 : 0), radius: floating ? 4 : 0, y: 3)
+                    .shadow(color: .black.opacity(floating ? 0.25 : 0), radius: floating ? 2 : 0, y: 1.5)
                     .offset(x: r.minX, y: r.minY)
                     .opacity(model.lyricPillVisible ? 1 : 0)
                     .animation(.easeOut(duration: 0.2), value: model.lyricPillVisible)
@@ -252,7 +283,9 @@ struct ExpandedContent: View {
             // zIndex: the hover tips of the bar draw over the content next to it.
             if edge == .top { TabBar(model: model).frame(height: IslandGeometry.tabBarHeight).zIndex(1) }
             if edge == .left { TabBar(model: model, part: .tabs).frame(width: IslandGeometry.tabBarHeight).zIndex(1) }
-            Group {
+            // One slot for the old and new module while they cross-fade. (A Group here made them two
+            // stacked children of the layout for the fade, pushing the bar out of place: the tab jump.)
+            ZStack(alignment: .top) {
                 if model.selectedID == ModuleRegistry.homeID {
                     // Side placeholders live on Home only; other tabs show just their feature at the main size.
                     HomeRow(model: model)
@@ -262,11 +295,16 @@ struct ExpandedContent: View {
                     // Modules fill the island's full inner width, so a long notch leaves no empty gap.
                     entry.view
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        // Same pop-in as Home's placeholders, so an Emper without Home still bounces (Pang 0.1.4).
+                        .modifier(StaggerIn(order: 0, edge: edge, gen: model.openCount))
                         .id(entry.id)
                         .transition(.opacity.animation(.easeOut(duration: 0.16)))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // minWidth/minHeight 0: the module gets exactly the room left under the bar. Without them a module
+            // taller than that (Home with lyrics on) grew the stack, which the fixed frame below then centred:
+            // the tab bar moved on every Home <-> tab switch and the bottom margin shrank.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .overlay {
                 if model.editingHome, model.addingTab {
                     // Round 29: on a left/right Home the outline narrows beside the side slots; stay inside it.
@@ -282,10 +320,10 @@ struct ExpandedContent: View {
             if edge == .right { TabBar(model: model, part: .tabs).frame(width: IslandGeometry.tabBarHeight).zIndex(1) }
         }
         .padding(EdgeInsets(top: i.top, leading: i.leading, bottom: i.bottom, trailing: i.trailing))
-        .frame(width: model.size.width, height: model.size.height)
+        .frame(width: model.openSize.width, height: model.openSize.height)
         // Round 22: the content jumps to its final size; only the shape animates. Riding the animated
         // size re-laid out the old and new module every frame of a tab switch (~150 ms CPU per switch).
-        .animation(nil, value: model.size)
+        .animation(nil, value: model.drawSize)
     }
 }
 
@@ -344,7 +382,6 @@ final class TabDrag: ObservableObject {
 /// Icon-only tabs. The open tab is a solid accent pill; the name shows as a tooltip.
 /// Pencil mode: drag tabs to reorder them (Home stays first) and, when Home is on, add placeholders.
 struct TabBar: View {
-    @ObservedObject private var look = EmperLook.shared
     @ObservedObject var model: IslandModel
     /// Round 29: left/right Empers split the bar: `.tabs` in the column, `.controls` in the floating pill.
     enum Part { case all, tabs, controls }
@@ -386,6 +423,8 @@ struct TabBar: View {
                     tabView(tab, editing: editing, movable: movable)
                 }
             }
+            // The tabs sit in one recessed track (drawn outside the layout, sizes unchanged).
+            .background { if !editing { WellFill(shape: Capsule()).padding(-3) } }
             if editing { addTabButton }
         }
         let ends = stack {
@@ -435,13 +474,16 @@ struct TabBar: View {
                    height: vertical ? Self.tabWidth : IslandGeometry.tabBarHeight)
             // Round 23: movable tabs in pencil mode get a lighter fill, no dashed hairline (jaggy on 1x screens).
             .background {
-                if selected && look.test {
-                    Capsule().fill(TestStyle.blue).shadow(color: TestStyle.blueGlow.opacity(0.45), radius: 6)
+                if !canMove {
+                    // Selected: raised; others sit flat in the track. No accent colour (Pang 0.1.4).
+                    if selected {
+                        RaisedFill(shape: Capsule(), on: true)
+                    }
                 } else {
                     Capsule().fill(selected ? Self.accent : Color.primary.opacity(canMove ? 0.14 : 0.07))
                 }
             }
-            .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.55))
+            .foregroundStyle(selected ? (canMove ? Color.white : Color.primary) : Color.primary.opacity(0.55))
             .contentShape(Capsule())
             .help(Self.label(tab.name) + (canMove ? " · click to remove, drag to reorder" : ""))
         if canMove {
@@ -510,7 +552,9 @@ struct TabBar: View {
                 else { Image(systemName: symbol).resizable().scaledToFit().fontWeight(.semibold).frame(width: 12, height: 12) }
             }
                 .frame(width: IslandGeometry.tabBarHeight, height: IslandGeometry.tabBarHeight)
-                .background(Circle().fill(active ? Self.accent : Color.primary.opacity(0.06)))
+                .background {
+                    Circle().fill(active ? Self.accent : Color.primary.opacity(0.06))
+                }
                 .foregroundStyle(active ? Color.white : Color.primary.opacity(0.6))
                 .contentShape(Circle())
         }
@@ -683,15 +727,55 @@ struct TipModifier: ViewModifier {
 }
 
 /// Round 29: the floating pill of a left/right Emper (pencil, this Emper's settings, Settings).
-struct SideControlsPill: View {
-    @ObservedObject var model: IslandModel
+/// Close of the side pill: `p` 1 -> 0 shrinks the mask to a centred circle, slides it a little towards
+/// the screen edge and fades it.
+struct SidePillOut: ViewModifier, Animatable {
+    var p: CGFloat
+    let toEdge: CGFloat
+    var animatableData: CGFloat { get { p } set { p = newValue } }
 
-    var body: some View {
-        TabBar(model: model, part: .controls)
-            .padding(4)
-            .frame(width: IslandGeometry.sidePillWidth)
-            .background(Capsule(style: .continuous).fill(Color.islandFill))
-            .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-            .shadow(color: .black.opacity(model.config.style == .island ? 0.3 : 0.15), radius: 4, y: 2)
+    func body(content: Content) -> some View {
+        let w = IslandGeometry.sidePillWidth
+        content
+            // As the transition's identity this stays applied while the pill is shown: at p = 1 the mask is a padded
+            // rectangle (no clip, shadow kept); below 1 a capsule w wide whose height cap shrinks to w (a circle).
+            .mask {
+                if p >= 1 {
+                    Rectangle().padding(-12)
+                } else {
+                    Capsule(style: .continuous).frame(width: w, height: nil).frame(maxHeight: w + 150 * p)
+                }
+            }
+            .scaleEffect(0.7 + 0.3 * p)
+            .offset(x: (1 - p) * toEdge * IslandGeometry.sidePillRoom * 0.45)
+            .opacity(Double(p))
     }
 }
+
+/// Pang 0.1.4: first in the stagger (Home cards wait one step), it arrives from behind the Emper on the screen-edge side as a circle, then morphs into the pill
+/// with an overshoot (was a fade in place).
+struct SideControlsPill: View {
+    @ObservedObject var model: IslandModel
+    @StateObject private var f = StaggerFlag()
+
+    var body: some View {
+        let shown = f.shown
+        let w = IslandGeometry.sidePillWidth
+        let toEdge: CGFloat = model.config.edge == .left ? -1 : 1
+        TabBar(model: model, part: .controls)
+            .padding(4)
+            .frame(width: w)
+            .opacity(shown ? 1 : 0)
+            .background(Capsule(style: .continuous).fill(Color.islandFill))
+            .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+            // Circle -> pill: the mask starts as a w x w circle at the centre and stretches to the full height.
+            .mask { Capsule(style: .continuous).frame(width: w, height: shown ? nil : w) }
+            .scaleEffect(shown ? 1 : 0.6)
+            .offset(x: shown ? 0 : toEdge * IslandGeometry.sidePillRoom * 1.25)
+            .shadow(color: .black.opacity(model.config.style == .island ? 0.25 : 0.12), radius: 2, y: 1)
+            .onAppear {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.6)) { f.shown = true }
+            }
+    }
+}
+

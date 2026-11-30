@@ -118,10 +118,28 @@ struct BodyOnTopShape: Shape {
     var body: AnyShape
     var bodyWidth: CGFloat
     var bodyHeight: CGFloat
+    /// The idle size with the strip, and the open height it closes from. While the frame springs from the
+    /// open size, the body shrinks with it instead of snapping to its idle size (no close animation on a
+    /// notch screen with the lyric strip, Pang 0.1.4). At rest and in the spring's undershoot it keeps the
+    /// strip's room, so it bounces like every other Emper.
+    var full: CGSize = .zero
+    var from: CGFloat = 0
+    /// Off: just the body. The view always wraps its shape in this one, so the shape keeps one type and
+    /// SwiftUI keeps animating it when the strip comes and goes (a type change made the close jump).
+    var on = true
+    var animatableData: AnyShape.AnimatableData {
+        get { body.animatableData }
+        set { body.animatableData = newValue }
+    }
 
     func path(in rect: CGRect) -> Path {
-        let bw = min(bodyWidth, rect.width)
-        return body.path(in: CGRect(x: rect.minX + ((rect.width - bw) / 2).rounded(), y: rect.minY, width: bw, height: bodyHeight))
+        guard on else { return body.path(in: rect) }
+        let extraW = max(0, full.width - bodyWidth), extraH = max(0, full.height - bodyHeight)
+        let p: CGFloat = from > full.height + 0.5 && full.height > 0
+            ? min(max((from - rect.height) / (from - full.height), 0), 1) : 1
+        let bw = max(1, min(rect.width - extraW * p, rect.width))
+        let bh = max(1, rect.height - extraH * p)
+        return body.path(in: CGRect(x: rect.minX + ((rect.width - bw) / 2).rounded(), y: rect.minY, width: bw, height: bh))
     }
 }
 
@@ -189,7 +207,10 @@ struct HomeColumnShape: Shape {
         let lo = band.lowerBound * k, hi = band.upperBound * k
         let island = style == .island
         let f = island ? 0 : max(0, min(flare, length / 4, depth / 2))
-        let r = max(0, min(cornerRadius, (length - 2 * f) / 2, (depth - d) - f))
+        // Floating: both sides are rounded, so the radius stays under half the depth. A narrow first frame
+        // of the open spring (left/right Emper) otherwise crossed its corners: pointed ends with a detached
+        // line above and below (Pang 0.2.0).
+        let r = max(0, min(cornerRadius, (length - 2 * f) / 2, island ? (depth - d) / 2 : (depth - d) - f))
         let side = depth - d
         // Round 27: the main slot's overhang steps out with rounded corners of the Emper's own radius
         // (halved when the step is shallower than two radii), not an S-curve.

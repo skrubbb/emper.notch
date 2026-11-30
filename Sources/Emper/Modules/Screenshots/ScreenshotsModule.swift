@@ -68,16 +68,19 @@ struct ScreenshotsView: View {
 }
 
 /// Side placeholder: a grid of the newest screenshots. 1× shows 2×2, 1.5× 3×2, 2× 4×2 (the card's
-/// width decides). Click opens, drag out, right-click for more.
+/// width decides); a tall card (1.5× on a left/right Emper) is 2 across x 3 down (Pang 0.1.4). Each shot has
+/// a thin grey frame and its time in a pill, bottom right. Click opens, drag out, right-click for more.
 struct ScreenshotsCompactView: View {
     @ObservedObject var shelf = ScreenshotShelf.shared
 
     var body: some View {
         GeometryReader { g in
-            let cols = g.size.width < 150 ? 2 : g.size.width < 230 ? 3 : 4
+            // Tall card (left/right Emper at 1.5x): 2 across x 3 down = 6 (Pang 0.1.4).
+            let rows = g.size.height >= 180 ? 3 : 2
+            let cols = rows == 3 ? 2 : g.size.width < 150 ? 2 : g.size.width < 230 ? 3 : 4
             let gap: CGFloat = 4
             let w = (g.size.width - gap * CGFloat(cols - 1)) / CGFloat(cols)
-            let h = (g.size.height - gap) / 2
+            let h = (g.size.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
             if shelf.needsAccess || shelf.denied {
                 ScreenshotAccessPrompt(shelf: shelf, compact: true)
             } else if shelf.items.isEmpty {
@@ -88,9 +91,9 @@ struct ScreenshotsCompactView: View {
                 .foregroundStyle(Color.primary.opacity(0.8))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                let items = Array(shelf.items.prefix(cols * 2))
+                let items = Array(shelf.items.prefix(cols * rows))
                 VStack(spacing: gap) {
-                    ForEach(0..<2, id: \.self) { r in
+                    ForEach(0..<rows, id: \.self) { r in
                         HStack(spacing: gap) {
                             ForEach(0..<cols, id: \.self) { k in
                                 let i = r * cols + k
@@ -114,7 +117,17 @@ struct ScreenshotsCompactView: View {
                     Image(systemName: "photo").font(.system(size: 10)).foregroundStyle(Color.primary.opacity(0.4))
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                Text(item.date, format: .dateTime.hour().minute())
+                    .font(.system(size: 7.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4).padding(.vertical, 1.5)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .padding(3)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 6))
+            // Same hairline as the Stats bento cards (Pang 0.2.0).
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture { shelf.open(item) }
             .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }

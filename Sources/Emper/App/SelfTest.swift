@@ -273,6 +273,7 @@ enum SelfTest {
                                 check("shrink off: back to the normal idle", !c.model.isCompact
                                       && c.model.size == IslandGeometry.collapsedSize(c.model.config))
                                 check("music: ✕ hides a paused app until it plays again", NowPlaying.shared.selfTestDismiss())
+                                check("music: an app that lets go of Now Playing is cleared", NowPlaying.shared.selfTestReleased())
                                 check("music: a track read at launch shows its source logo", NowPlaying.shared.selfTestLaunchSource())
                                 store.update(screen, .top) { $0.enabled = false }
                                 after(0.3) {
@@ -319,8 +320,14 @@ enum SelfTest {
     /// ignored, until killed. Measure with `top -pid`.
     nonisolated(unsafe) static var benchBag: [AnyCancellable] = []
 
-    static func bench(manager: IslandManager, mode: String) {
+    static func bench(manager: IslandManager, store: ConfigStore, mode: String) {
         manager.followsRealPointer = false
+        // `--tab <id>` also turns that module on in the temp config (Stats is off by default).
+        if let i = CommandLine.arguments.firstIndex(of: "--tab"), i + 1 < CommandLine.arguments.count,
+           let screen = NSScreen.screens.first {
+            let id = CommandLine.arguments[i + 1]
+            store.update(screen, .top) { if id != ModuleRegistry.homeID, !$0.moduleIDs.contains(id) { $0.moduleIDs.append(id) } }
+        }
         NowPlaying.shared.offline = true
         if mode != "music" { TimerService.shared.toggle() }
         if mode != "timer" { NowPlaying.shared.simulate(title: "Test Song", playing: true) }
@@ -399,7 +406,7 @@ enum SelfTest {
     /// visual check without screen capture. Temp config, simulated track, real cursor ignored.
     static func render(manager: IslandManager, store: ConfigStore, dock: DockMonitor, to dir: URL) {
         manager.followsRealPointer = false
-        // 0.1.4: EMPER_RENDER_THEME=test renders the trial look.
+        // EMPER_RENDER_THEME=dark/light/system picks the theme.
         if let t = ProcessInfo.processInfo.environment["EMPER_RENDER_THEME"].flatMap(IslandTheme.init(rawValue:)) {
             store.setGlobal { $0.theme = t }
         }
@@ -680,6 +687,43 @@ store.holdExpanded = true
             after(0.4) { manager.controller(for: screen, edge: edge)?.select(ModuleRegistry.homeID) }
             after(1.2) {
                 shot(edge, "music-\(edge)-\(sc)x" + (playing ? "" : "-paused"))
+                run(i + 1)
+            }
+        }
+        after(1.0) { run(0) }
+    }
+
+    /// 0.2.0: `--render <dir> stats` draws the System Stats tab and Stats in every Home slot size
+    /// (top and left Empers; left also shows the side pill), then quits.
+    static func renderStats(manager: IslandManager, store: ConfigStore, to dir: URL) {
+        manager.followsRealPointer = false
+        NowPlaying.shared.offline = true
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let screen = NSScreen.screens.first else { exit(1) }
+        func shot(_ edge: IslandEdge, _ name: String) {
+            guard let c = manager.controller(for: screen, edge: edge), let v = c.panel.contentView,
+                  let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
+        }
+        store.update(screen, .left) { $0.enabled = true; $0.moduleIDs = ["music", "stats", "note"] }
+        store.update(screen, .top) { $0.moduleIDs = ["music", "stats", "note"] }
+        store.holdExpanded = true
+        // (edge, tab or nil for Home, stats scale, stats is main)
+        var steps: [(IslandEdge, String?, Double, Bool)] = [(.top, "stats", 1, false), (.left, "stats", 1, false),
+                                                             (.top, nil, 1, true), (.left, nil, 1, true)]
+        for s in [1.0, 1.25, 1.5, 1.75, 2.0] { steps.append((.top, nil, s, false)) }
+        for s in [1.0, 1.25, 1.5] { steps.append((.left, nil, s, false)) }
+        func run(_ i: Int) {
+            guard i < steps.count else { store.holdExpanded = false; exit(0) }
+            let (edge, tab, sc, main) = steps[i]
+            store.update(screen, edge) {
+                $0.homeEnabled = true; $0.homeSlots = main ? ["stats", "note"] : ["note", "stats"]
+                $0.homeSizes = main ? [1, 1] : [1, sc]; $0.homeMain = 0
+            }
+            after(0.4) { manager.controller(for: screen, edge: edge)?.select(tab ?? ModuleRegistry.homeID) }
+            after(1.6) {
+                shot(edge, "stats-\(edge)-" + (tab != nil ? "tab" : main ? "main" : "side-\(sc)x"))
                 run(i + 1)
             }
         }

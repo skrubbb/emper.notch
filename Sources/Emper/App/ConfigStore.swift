@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import EmperCore
 
-/// Loads/saves ~/Library/Application Support/Emper/config.json. Config is per display UUID.
+/// Loads/saves ~/Library/Application Support/Emper/config.json ("Emper Dev" for the test build). Config is per display UUID.
 @MainActor
 final class ConfigStore: ObservableObject {
     @Published private(set) var config: EmperConfig
@@ -20,8 +20,7 @@ final class ConfigStore: ObservableObject {
     private var pendingSave: DispatchWorkItem?
 
     nonisolated static var defaultURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Emper/config.json")
+        AppFlavor.supportURL("config.json")
     }
 
     init(url: URL = ConfigStore.defaultURL) {

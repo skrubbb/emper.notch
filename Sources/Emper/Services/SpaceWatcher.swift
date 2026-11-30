@@ -65,8 +65,13 @@ final class SpaceWatcher: ObservableObject {
             return Win(number: w[kCGWindowNumber as String] as? Int ?? 0, owner: w[kCGWindowOwnerName as String] as? String ?? "",
                        pid: w[kCGWindowOwnerPID as String] as? pid_t ?? 0, layer: layer, bounds: b)
         }
+        // Only a normal app (Dock icon) can be full screen. A background tool's invisible overlay over a whole
+        // display (e.g. a screen-control agent's cursor layer) otherwise looked like a full-screen window and
+        // kept the island shrunk to its bar after leaving full screen (Pang 0.2.0).
+        let regular = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+                            .map(\.processIdentifier))
         let ds = Self.displays()
-        let r = Self.evaluate(wins, displays: ds, me: ProcessInfo.processInfo.processIdentifier, previous: fsWindow,
+        let r = Self.evaluate(wins.filter { $0.layer != 0 || regular.contains($0.pid) }, displays: ds, me: ProcessInfo.processInfo.processIdentifier, previous: fsWindow,
                               pointerTop: pointerNearTop(ds))
         fsWindow = r.fsWindow
         if r.missionControl != missionControl { missionControl = r.missionControl }

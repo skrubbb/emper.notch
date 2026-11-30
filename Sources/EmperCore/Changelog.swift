@@ -10,6 +10,23 @@ public enum Changelog {
     public static let keep = 5
 
     public static let all: [Release] = [
+        Release(version: "0.2.0", date: "2026-11-30", changes: [
+            "System Stats is out of the experimental list: a new bento layout with CPU, GPU and memory, plus a shortcut to Activity Monitor.",
+            "Hover and close have a small spring overshoot; the close dips just below the idle size and settles.",
+            "Idle content fades in from just below its spot after a close, instead of rising from the bottom of the open Emper.",
+            "The pill on side Empers comes out first, from the screen edge as a circle that morphs into the pill, and goes back the same way on close.",
+            "Screenshots on a 1.5× side Emper show 6 shots (2 across, 3 down), with a thin divider around each shot.",
+            "Music: rounder cover, and play/pause in a round frame the size of the cover, so the margins match.",
+            "Lyrics under the main-slot player get more room: the Emper grows down instead of cutting them off.",
+            "Open and close animations are capped at 60 fps, also on 120 Hz ProMotion screens.",
+            "Fixed a Telegram track (voice message or video) staying on the Emper after it ended.",
+            "Fixed the Emper getting stuck as the thin full-screen line after leaving full screen.",
+            "Fixed the missing close animation on the notch Emper with a lyric strip.",
+            "Fixed side Empers flashing pointed ends with a stray line on the first frame of opening.",
+            "Small idle sizes keep properly rounded ends.",
+            "Tabs no longer drop when switching between Home and another tab.",
+            "The bottom margin of the top Emper now matches its side margins.",
+        ]),
         Release(version: "0.1.3", date: "2026-11-28", changes: [
             "Lighter while music plays: the animated equalizer is now a plain play/pause button, so macOS no longer redraws the Emper on every frame.",
             "The ✕ beside the music controls stays in place and is dimmed until the track is paused, so play and pause never move.",

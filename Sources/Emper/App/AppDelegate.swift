@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     init(selfTest: Bool) {
         self.selfTest = selfTest
+        if !selfTest { AppFlavor.seedIfNeeded() }
         // Self-test writes to a temp file so it never touches the real settings.
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("emper-selftest-\(UUID().uuidString).json")
         // `--zones` works on a copy of the real settings (read-only diagnosis of hover areas).
@@ -30,9 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Round 28: the Quick Note's last keys are written before quitting.
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { QuickNote.shared.flush() }
+        if !selfTest { AppFlavor.reopenRelease() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !selfTest { AppFlavor.keepReleaseClosed() }
         setupStatusItem()
         setupMainMenu()
         IslandController.openSettings = { [weak self] in self?.openSettings() }
@@ -45,15 +48,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.openSettings()
         }
         islands.start()
-        if !selfTest && !CommandLine.arguments.contains(where: { ["--bench", "--render", "--zones"].contains($0) }) {
+        if !selfTest && !AppFlavor.isDev && !CommandLine.arguments.contains(where: { ["--bench", "--render", "--zones"].contains($0) }) {
             UpdateChecker.shared.start()
         }
         if let i = CommandLine.arguments.firstIndex(of: "--bench") {
             // Idle cost check on a temp config: `--bench timer|music|both` keeps that live state on the idle island.
-            SelfTest.bench(manager: islands, mode: CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : "timer")
+            SelfTest.bench(manager: islands, store: store, mode: CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : "timer")
         } else if let i = CommandLine.arguments.firstIndex(of: "--render"), CommandLine.arguments.count > i + 1 {
             let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
-            if CommandLine.arguments.count > i + 2, CommandLine.arguments[i + 2] == "music" {
+            if CommandLine.arguments.count > i + 2, CommandLine.arguments[i + 2] == "stats" {
+                SelfTest.renderStats(manager: islands, store: store, to: dir)
+            } else if CommandLine.arguments.count > i + 2, CommandLine.arguments[i + 2] == "music" {
                 SelfTest.renderMusicCards(manager: islands, store: store, dock: dock, to: dir)
             } else {
                 SelfTest.render(manager: islands, store: store, dock: dock, to: dir)
@@ -62,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SelfTest.dumpZones(manager: islands)
         } else if selfTest {
             SelfTest.run(manager: islands, store: store)
-        } else if store.isFirstLaunch {
+        } else if store.isFirstLaunch && !AppFlavor.isDev {
             // Launch at login is on by default; it can be turned off in Settings › General (a system
             // login item, so macOS may show its own "login item added" notice).
             try? SMAppService.mainApp.register()

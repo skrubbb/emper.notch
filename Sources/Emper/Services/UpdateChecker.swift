@@ -49,6 +49,7 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     /// Quiet probe: reads the feed only, no window, no download.
     func check() {
+        guard !AppFlavor.isDev else { return }   // the test build never updates itself to a release
         let u = updater()
         guard status != .checking, !u.sessionInProgress else { return }
         status = .checking
@@ -57,6 +58,7 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     /// User clicked "Install Update…" or "Check for Updates": Sparkle's own window takes over from here.
     func installOrCheck() {
+        guard !AppFlavor.isDev else { return }
         _ = updater()
         controller?.checkForUpdates(nil)
     }
