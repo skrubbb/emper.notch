@@ -5,7 +5,7 @@
 <h1 align="center">Emper Notch</h1>
 
 <p align="center">
-  <a href="https://github.com/skrubbb/emper.notch/releases/latest"><img src="https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" height="128"></a>
+  <a href="https://github.com/skrubbb/emper.notch/releases/download/v0.2.0/Emper-0.2.0.dmg"><img src="https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" height="128"></a>
   <br><sub>macOS 14+ · Apple silicon · <a href="#installing-a-build-not-notarized">first-launch steps</a></sub>
 </p>
 
