@@ -1,7 +1,23 @@
-# Emper Notch
+<p align="center">
+  <img src="Resources/logo/emper-symbol.png" width="128" alt="Emper logo">
+</p>
 
-A free, open-source (GPL-3.0) dynamic island for the edges of your Mac screen. One small "Emper" per screen edge
-(top, left, right, bottom) and per display. It expands on hover into a set of tabs.
+<h1 align="center">Emper Notch</h1>
+
+<p align="center">
+  <a href="https://github.com/skrubbb/emper.notch/releases/latest"><img src="https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" height="128"></a>
+  <br><sub>macOS 14+ · Apple silicon · <a href="#installing-a-build-not-notarized">first-launch steps</a></sub>
+</p>
+
+<p align="center">
+  <a href="https://ko-fi.com/skrubbb"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Buy me a coffee on Ko-fi" height="20"></a>
+  <a href="https://saweria.co/skrubbb"><img src="https://img.shields.io/badge/Saweria-FAAE2B?style=for-the-badge&logoColor=white" alt="Saweria (Indonesia)" height="20"></a>
+</p>
+
+<p align="center">
+  A free, open-source (GPL-3.0) dynamic island for the edges of your Mac screen.<br>
+  One small "Emper" per screen edge (top, left, right, bottom) and per display. It expands on hover into a set of tabs.
+</p>
 
 Emper started as a tool for my own Mac. Synced lyrics, a screenshot shelf and an island on every screen edge are just a few of the things I wanted. It's shaped by what I use every day, so it won't cover every use case. Ideas and issues are welcome.
 
