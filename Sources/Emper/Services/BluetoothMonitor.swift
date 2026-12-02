@@ -16,7 +16,6 @@ final class BluetoothMonitor: NSObject {
 
     var onConnect: (Event) -> Void = { _ in }
     private var connectNote: IOBluetoothUserNotification?
-    private var disconnectNotes: [IOBluetoothUserNotification] = []
     private var started = Date.distantFuture
     private var active = false
 

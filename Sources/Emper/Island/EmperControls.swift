@@ -131,7 +131,7 @@ private struct DropdownHost: ViewModifier {
                     if center.openID != nil { list(in: g.size) }
                 }
             }
-            .animation(.easeOut(duration: 0.12), value: center.openID)
+            .animation(Animation.easeOut(duration: 0.12).fps60, value: center.openID)
             .onDisappear { center.close() }
     }
 
@@ -364,7 +364,7 @@ struct HintedScroll<Content: View>: View {
                 )
                 .overlay(alignment: .bottom) {
                     if s.more {
-                        Button { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("hint-end", anchor: .bottom) } } label: {
+                        Button { withAnimation(Animation.easeOut(duration: 0.25).fps60) { proxy.scrollTo("hint-end", anchor: .bottom) } } label: {
                             Image(systemName: "chevron.compact.down").font(.system(size: 12, weight: .bold))
                                 .frame(width: 30, height: 12)
                                 .foregroundStyle(Color.primary.opacity(0.7))
@@ -376,7 +376,7 @@ struct HintedScroll<Content: View>: View {
                         .transition(.opacity)
                     }
                 }
-                .animation(.easeOut(duration: 0.15), value: s.more)
+                .animation(Animation.easeOut(duration: 0.15).fps60, value: s.more)
             }
         }
     }

@@ -86,6 +86,7 @@ final class IslandModel: ObservableObject {
                 c.homeSlots = s.homeSlots
                 c.homeScales = s.homeScales
                 c.homeSizes = s.homeSizes
+                c.homeMain = s.homeMain
             }
         }
         finishEdit()
@@ -276,7 +277,6 @@ final class IslandController {
     private var slotIDs: [String] = []
 
     private func rebuild() {
-        let np = NowPlaying.shared
         var seen = Set<String>()
         let slots = usesHome ? model.config.homeSlots.filter { !$0.isEmpty && ModuleRegistry.descriptor($0) != nil } : []
         var ids = model.config.moduleIDs.filter {
@@ -333,7 +333,7 @@ final class IslandController {
                ? (empty ? (model.lyricWidth ?? 1) : LyricMetrics.width(np.currentLyric, small: true)) : nil)
             : (live && np.showsIdleLyrics && IslandGeometry.supportsInlineLyrics(model.config) ? LyricMetrics.width(np.currentLyric) : nil)
         if model.lyricsBelow != lyricsBelow { model.lyricsBelow = lyricsBelow }
-        if model.lyricEmpty != empty { withAnimation(.easeOut(duration: 0.25)) { model.lyricEmpty = empty } }
+        if model.lyricEmpty != empty { withAnimation(Animation.easeOut(duration: 0.25).fps60) { model.lyricEmpty = empty } }
         if lyric == nil || !lyricsBelow, model.lyricHidden { model.lyricHidden = false; lyricRestore?.cancel(); lyricRestore = nil }
         if live != model.isLive || lyric != model.lyricWidth {
             if live, !model.isLive, !model.isExpanded, let t = musicTab { model.selectedID = t }
@@ -598,7 +598,7 @@ final class IslandController {
         if strip.insetBy(dx: -6, dy: -6).contains(p) {
             lyricRestore?.cancel(); lyricRestore = nil
             if !model.lyricHidden {
-                withAnimation(.easeOut(duration: 0.18)) { model.lyricHidden = true }
+                withAnimation(Animation.easeOut(duration: 0.18).fps60) { model.lyricHidden = true }
                 refreshSize()
             }
         } else if model.lyricHidden, lyricRestore == nil {
@@ -606,7 +606,7 @@ final class IslandController {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.lyricRestore = nil
-                    withAnimation(.easeOut(duration: 0.25)) { self.model.lyricHidden = false }
+                    withAnimation(Animation.easeOut(duration: 0.25).fps60) { self.model.lyricHidden = false }
                     self.refreshSize()
                 }
             }

@@ -24,7 +24,7 @@ struct ArtworkView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * round))
-        .animation(.easeOut(duration: 0.25), value: np.artwork != nil)
+        .animation(Animation.easeOut(duration: 0.25).fps60, value: np.artwork != nil)
     }
 }
 
@@ -231,7 +231,7 @@ struct LyricsView: View {
                 .id(i ?? -1)
                 .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
                                         removal: .move(edge: .top).combined(with: .opacity)))
-                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: i)
+                .animation(Animation.spring(response: 0.35, dampingFraction: 0.85).fps60, value: i)
             }
         }
         .clipped()
@@ -351,7 +351,7 @@ struct IdleLyricLine: View {
             .id(np.lyricIndex ?? -1)
             .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
                                     removal: .move(edge: .top).combined(with: .opacity)))
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: np.lyricIndex)
+            .animation(Animation.spring(response: 0.35, dampingFraction: 0.85).fps60, value: np.lyricIndex)
             .clipped()
     }
 }
@@ -396,6 +396,6 @@ struct MusicDismissButton: View {
         .foregroundStyle(Color.primary.opacity(on ? 0.6 : 0.18))
         .disabled(!on)
         .help(on ? "Hide until it plays again" : "Pause to hide this track")
-        .animation(.easeOut(duration: 0.15), value: on)
+        .animation(Animation.easeOut(duration: 0.15).fps60, value: on)
     }
 }

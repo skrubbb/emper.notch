@@ -105,9 +105,9 @@ struct HomeRow: View {
             e.dismiss.start(tray: { e.trayFrame }, close: { e.picking = nil })
         }
         .onDisappear { edit.dismiss.stop() }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: slots)
-        .animation(.easeOut(duration: 0.16), value: edit.picking)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: model.editingHome)
+        .animation(Animation.spring(response: 0.3, dampingFraction: 0.8).fps60, value: slots)
+        .animation(Animation.easeOut(duration: 0.16).fps60, value: edit.picking)
+        .animation(Animation.spring(response: 0.3, dampingFraction: 0.8).fps60, value: model.editingHome)
     }
 
     @ViewBuilder
@@ -167,7 +167,7 @@ struct SideCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(shape)
         // The well and its rim sit outside the clip, so the rim can run around the card.
-        .background { WellFill(shape: shape, rim: model.config.edge) }
+        .background { WellFill(shape: shape, rim: true) }
     }
 }
 
@@ -412,6 +412,6 @@ struct StaggerIn: ViewModifier {
     }
 
     private func play() {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.58).delay(0.05 + Double(order) * 0.06)) { f.shown = true }
+        withAnimation(Animation.spring(response: 0.42, dampingFraction: 0.58).fps60.delay(0.05 + Double(order) * 0.06)) { f.shown = true }
     }
 }

@@ -53,10 +53,9 @@ enum ConsoleStyle {
                                                      .init(color: dyn(0x000000, 0xFFFFFF), location: 0.16),
                                                      .init(color: dyn(0x09090A, 0xF7F7F8), location: 0.32),
                                                      .init(color: dyn(0x0C0C0D, 0xF3F3F5), location: 1)]
-    /// Rim: one even gradient, a step off the body so it reads against it (lighter in dark, darker in light).
-    /// Location 0 is the end away from the screen edge (the bottom on a top Emper): a little lighter (Pang 0.1.4).
-    private static let rimStops: [Gradient.Stop] = [.init(color: dyn(0x101012, 0xE4E4E7), location: 0),
-                                                    .init(color: dyn(0x111113, 0xDADADE), location: 1)]
+    /// Rim: one solid colour, a step off the body so it reads against it (lighter in dark, darker in light).
+    /// Solid, no gradient (Pang exp-60fps); the middle of 0.2.0's rim gradient.
+    static let rim = dyn(0x101012, 0xDFDFE2)
     /// Start/end points running from the docked screen edge inwards.
     private static func fromEdge(_ edge: IslandEdge) -> (UnitPoint, UnitPoint) {
         switch edge {
@@ -66,17 +65,10 @@ enum ConsoleStyle {
         case .right: (.trailing, .leading)
         }
     }
-    /// Well rim: an even stroke just outside the card, running the other way from the body
-    /// (strongest at the screen edge).
-    static func wellRim(_ edge: IslandEdge) -> LinearGradient {
-        let (from, to) = fromEdge(edge)
-        return LinearGradient(stops: rimStops, startPoint: to, endPoint: from)
-    }
     static let wellRimWidth: CGFloat = 2.8
-    static let well = LinearGradient(colors: [dyn(0x000000, 0xE8E8EB), dyn(0x050506, 0xEDEDF0)], startPoint: .top, endPoint: .bottom)
+    /// Well base: solid, no gradient (Pang exp-60fps); the middle of 0.2.0's well gradient.
+    static let well = dyn(0x030303, 0xEBEBEE)
     static let wellShadow = dyn(hex(0x000000), hex(0x000000, 0.10))
-    /// Cards (wells with a rim): lighter inner shadow in light (Pang 0.1.4); dark unchanged.
-    static let cardWellShadow = dyn(hex(0x000000), hex(0x000000, 0.06))
     static let raised = LinearGradient(colors: [dyn(0x1D1D20, 0xFFFFFF), dyn(0x121214, 0xF6F6F8)], startPoint: .top, endPoint: .bottom)
     static let raisedOn = LinearGradient(colors: [dyn(0x26262A, 0xFFFFFF), dyn(0x17171A, 0xF1F1F4)], startPoint: .top, endPoint: .bottom)
     static let raisedShadow = dyn(hex(0x000000, 0.6), hex(0x000000, 0.18))
@@ -94,18 +86,19 @@ struct RaisedFill<S: Shape>: View {
     }
 }
 
-/// A well pressed into the body (inner shadow).
+/// A well pressed into the body (inner shadow on the tab track; flat with a solid rim on cards).
 struct WellFill<S: InsettableShape>: View {
     let shape: S
-    /// Docked edge for the rim's gradient; nil = no rim (the tab track).
-    var rim: IslandEdge? = nil
+    /// Draw the solid rim outside the well (cards: true; tab track: false).
+    var rim = false
     var body: some View {
-        shape.fill(ConsoleStyle.well.shadow(.inner(color: rim == nil ? ConsoleStyle.wellShadow : ConsoleStyle.cardWellShadow, radius: 5, y: 4)))
+        // Cards (with a rim) are flat, no inner shadow (Pang exp-60fps); the tab track keeps it.
+        shape.fill(!rim ? AnyShapeStyle(ConsoleStyle.well.shadow(.inner(color: ConsoleStyle.wellShadow, radius: 5, y: 4))) : AnyShapeStyle(ConsoleStyle.well))
             // Even rim just outside the well (Pang 0.1.4), so it never covers the inner shadow. Callers must
             // not clip it away (see SideCard).
             .background {
-                if let e = rim {
-                    shape.inset(by: -ConsoleStyle.wellRimWidth / 2).stroke(ConsoleStyle.wellRim(e), lineWidth: ConsoleStyle.wellRimWidth)
+                if rim {
+                    shape.inset(by: -ConsoleStyle.wellRimWidth / 2).stroke(ConsoleStyle.rim, lineWidth: ConsoleStyle.wellRimWidth)
                 }
             }
     }

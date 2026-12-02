@@ -10,6 +10,17 @@ public enum Changelog {
     public static let keep = 5
 
     public static let all: [Release] = [
+        Release(version: "0.2.1", date: "2026-12-02", changes: [
+            "Every animation is now capped at 60 fps, including Settings, so 120 Hz screens draw less.",
+            "Cards in an open Emper are now solid instead of gradient, without the inner shadow.",
+            "The Emper, the lyric pill and the side controls no longer cast a shadow.",
+            "Lighter at idle: the lyric timer now runs only while a song with synced lyrics is playing.",
+            "Fixed a CPU spike that could occur if the macOS Now Playing helper stopped.",
+            "Fixed Cancel in Edit mode leaving the main Home slot shifted after adding or removing a left placeholder.",
+            "Fixed System Stats showing a stale CPU reading on reopen and guarded against a long-uptime crash.",
+            "Recent setting changes are now always saved when quitting Emper.",
+            "Update checks wait briefly after launch and retry once if the network isn't ready yet.",
+        ]),
         Release(version: "0.2.0", date: "2026-11-30", changes: [
             "System Stats is out of the experimental list: a new bento layout with CPU, GPU and memory, plus a shortcut to Activity Monitor.",
             "Hover and close have a small spring overshoot; the close dips just below the idle size and settles.",

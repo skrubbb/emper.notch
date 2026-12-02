@@ -42,6 +42,7 @@ final class SystemStats: ObservableObject {
         if users == 0 {
             timer?.invalidate()
             timer = nil
+            lastTicks = nil
         }
     }
 
@@ -49,7 +50,7 @@ final class SystemStats: ObservableObject {
 
     func sample() {
         if let t = Self.cpuTicks() {
-            if let l = lastTicks, t.total > l.total {
+            if let l = lastTicks, t.total > l.total, t.busy >= l.busy {
                 cpu = Double(t.busy - l.busy) / Double(t.total - l.total)
             }
             lastTicks = t

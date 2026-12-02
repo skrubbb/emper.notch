@@ -123,6 +123,6 @@ struct PressScaleStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .brightness(configuration.isPressed ? 0.12 : 0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(Animation.spring(response: 0.2, dampingFraction: 0.6).fps60, value: configuration.isPressed)
     }
 }

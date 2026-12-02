@@ -24,6 +24,8 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     private var controller: SPUStandardUpdaterController?
     private var timer: Timer?
+    private var pendingProbe: DispatchWorkItem?
+    private var retried = false
 
     var current: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
@@ -37,18 +39,26 @@ final class UpdateChecker: NSObject, ObservableObject {
         return c.updater
     }
 
-    /// Called once at launch: a quiet check now, then every 24 hours. Always on (decision 2026-11-26).
+    /// Called once at launch: a quiet check after Wi-Fi has had a moment to come up, then every 24 hours.
     func start() {
         _ = updater()
-        check()
+        scheduleProbe(after: 15)
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { _ in
             Task { @MainActor in UpdateChecker.shared.check() }
         }
     }
 
+    private func scheduleProbe(after seconds: TimeInterval) {
+        pendingProbe?.cancel()
+        let w = DispatchWorkItem { MainActor.assumeIsolated { UpdateChecker.shared.check() } }
+        pendingProbe = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
+    }
+
     /// Quiet probe: reads the feed only, no window, no download.
     func check() {
+        pendingProbe?.cancel(); pendingProbe = nil
         guard !AppFlavor.isDev else { return }   // the test build never updates itself to a release
         let u = updater()
         guard status != .checking, !u.sessionInProgress else { return }
@@ -58,6 +68,7 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     /// User clicked "Install Update…" or "Check for Updates": Sparkle's own window takes over from here.
     func installOrCheck() {
+        pendingProbe?.cancel(); pendingProbe = nil
         guard !AppFlavor.isDev else { return }
         _ = updater()
         controller?.checkForUpdates(nil)
@@ -73,6 +84,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     fileprivate func found(_ version: String?) {
+        retried = false
         lastChecked = Date()
         available = version.map(Release.init(version:))
         status = .upToDate
@@ -81,6 +93,11 @@ final class UpdateChecker: NSObject, ObservableObject {
     fileprivate func failed(_ message: String) {
         lastChecked = Date()
         if status == .checking { status = .failed(message) }
+        // Transient network hiccup at startup/wake: try once more quietly a few minutes later.
+        if !retried, available == nil {
+            retried = true
+            scheduleProbe(after: 180)
+        }
     }
 }
 
@@ -108,9 +125,11 @@ extension UpdateChecker: SPUUpdaterDelegate {
     }
 
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+        let msg = error?.localizedDescription
         Task { @MainActor in
             let me = UpdateChecker.shared
-            if me.status == .checking { me.status = error == nil ? .upToDate : .failed(error!.localizedDescription) }
+            guard me.status == .checking else { return }
+            if let msg { me.failed(msg) } else { me.retried = false; me.status = .upToDate }
         }
     }
 }

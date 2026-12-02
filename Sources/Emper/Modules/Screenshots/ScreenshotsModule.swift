@@ -38,7 +38,7 @@ struct ScreenshotsView: View {
             }
         }
         .foregroundStyle(Color.primary)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: shelf.items)
+        .animation(Animation.spring(response: 0.3, dampingFraction: 0.85).fps60, value: shelf.items)
     }
 
     private func tile(_ item: ScreenshotShelf.Item) -> some View {

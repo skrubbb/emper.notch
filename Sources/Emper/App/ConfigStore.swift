@@ -131,22 +131,35 @@ final class ConfigStore: ObservableObject {
         scheduleSave()
     }
 
+    /// Written at once on quit if a recent change is still waiting for its debounce timer.
+    func flush() {
+        guard pendingSave != nil else { return }
+        pendingSave?.cancel()
+        pendingSave = nil
+        Self.write(config, to: url)
+    }
+
     private func scheduleSave() {
         pendingSave?.cancel()
         let snapshot = config, url = url
-        let work = DispatchWorkItem {
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                let enc = JSONEncoder()
-                enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-                try enc.encode(snapshot).write(to: url, options: .atomic)
-                // Owner-only (0600): settings stay private to this account.
-                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-            } catch {
-                NSLog("Emper: could not save config: \(error)")
-            }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.pendingSave = nil }
+            Self.write(snapshot, to: url)
         }
         pendingSave = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    nonisolated private static func write(_ snapshot: EmperConfig, to url: URL) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try enc.encode(snapshot).write(to: url, options: .atomic)
+            // Owner-only (0600): settings stay private to this account.
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            NSLog("Emper: could not save config: \(error)")
+        }
     }
 }

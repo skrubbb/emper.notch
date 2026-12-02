@@ -74,7 +74,7 @@ struct SeekTrack: View {
             }
             .frame(width: w, height: g.size.height)
         }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: dragging)
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(Animation.spring(response: 0.25, dampingFraction: 0.7).fps60, value: dragging)
+        .animation(Animation.easeOut(duration: 0.15).fps60, value: hovering)
     }
 }

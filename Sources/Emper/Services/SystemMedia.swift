@@ -24,6 +24,7 @@ final class SystemMedia {
     var onInfo: (Info) -> Void = { _ in }
     private var process: Process?
     private var input: FileHandle?
+    private var output: FileHandle?
     private var buffer = Data()
     /// Wanted on (music + system detection): a helper that dies is started again after a short pause.
     private var wanted = false
@@ -53,20 +54,23 @@ final class SystemMedia {
         p.standardError = FileHandle.nullDevice
         out.fileHandleForReading.readabilityHandler = { h in
             let d = h.availableData
-            guard !d.isEmpty else { return }
+            guard !d.isEmpty else { h.readabilityHandler = nil; return }
             DispatchQueue.main.async { MainActor.assumeIsolated { SystemMedia.shared.receive(d) } }
         }
         p.terminationHandler = { dead in
             DispatchQueue.main.async { MainActor.assumeIsolated { SystemMedia.shared.ended(dead) } }
         }
-        do { try p.run() } catch { return }
+        do { try p.run() } catch { out.fileHandleForReading.readabilityHandler = nil; return }
         startedAt = Date()
         process = p
         input = inp.fileHandleForWriting
+        output = out.fileHandleForReading
     }
 
     private func stop() {
         wanted = false
+        output?.readabilityHandler = nil
+        output = nil
         try? input?.close()   // EOF ends the helper
         input = nil
         process = nil
@@ -74,6 +78,8 @@ final class SystemMedia {
 
     private func ended(_ dead: Process) {
         guard process === dead else { return }   // an older helper, already replaced
+        output?.readabilityHandler = nil
+        output = nil
         process = nil
         input = nil
         buffer.removeAll()

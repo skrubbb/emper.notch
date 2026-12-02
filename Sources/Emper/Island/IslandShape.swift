@@ -8,8 +8,6 @@ struct IslandShape: Shape {
     var cornerRadius: CGFloat
     var flare: CGFloat
     var style: IslandStyle = .notch
-    /// Corner island (bottom left/right): the side against the screen edge is straight, no flare.
-    var anchor: IslandAnchor = .center
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(cornerRadius, flare) }

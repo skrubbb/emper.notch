@@ -61,7 +61,7 @@ struct EditSlot: View {
                 SideCard(model: model, id: id).allowsHitTesting(false).transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: previewing)
+        .animation(Animation.easeOut(duration: 0.15).fps60, value: previewing)
         .overlay { if let stroke { shape.strokeBorder(stroke, lineWidth: 2) } }
         .contentShape(shape)
         .onHover { hover.on = $0 }
@@ -101,7 +101,7 @@ struct EditSlot: View {
         .overlay {
             if edit.resizeIndex == index { shape.strokeBorder(EditPalette.accent.opacity(edit.pinned == nil ? 0.5 : 1), lineWidth: 2) }
         }
-        .animation(.easeOut(duration: 0.1), value: edit.pinned)
+        .animation(Animation.easeOut(duration: 0.1).fps60, value: edit.pinned)
         .overlay(alignment: .topTrailing) {
             // Round 28: every side placeholder can be removed right here (sides are free, so any one can go).
             if !isMain, slots.count > 1, edit.resizeIndex != index {
@@ -114,7 +114,7 @@ struct EditSlot: View {
             }
         }
         .scaleEffect(dragging ? 1.03 : 1)
-        .animation(.easeOut(duration: 0.12), value: hover.on)
+        .animation(Animation.easeOut(duration: 0.12).fps60, value: hover.on)
         .help("Click to choose a feature · drag to move")
     }
 }
@@ -135,7 +135,7 @@ struct SlotRemoveButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hover.on = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover.on)
+        .animation(Animation.easeOut(duration: 0.12).fps60, value: hover.on)
         .help("Remove this placeholder")
     }
 }
@@ -245,7 +245,7 @@ struct AddSlotButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hover.on = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover.on)
+        .animation(Animation.easeOut(duration: 0.12).fps60, value: hover.on)
         .disabled(!room)
         .opacity(room ? 1 : 0.3)
         .help(room ? "Add a placeholder \(c.edge.isVertical ? (left ? "on top" : "at the bottom") : (left ? "on the left" : "on the right"))"
@@ -434,7 +434,7 @@ private struct TileStyle: ButtonStyle {
             .overlay { if selected { shape.strokeBorder(EditPalette.accent, lineWidth: 2) } }
             .contentShape(shape)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.1), value: hover)
+            .animation(Animation.easeOut(duration: 0.1).fps60, value: hover)
     }
 }
 

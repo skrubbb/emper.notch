@@ -59,7 +59,7 @@ struct CalculatorView: View {
                     .frame(height: CalculatorLayout.displayHeight)
                     .padding(.horizontal, 4)
                     .contentTransition(.numericText())
-                    .animation(.snappy(duration: 0.18), value: module.engine.display)
+                    .animation(Animation.snappy(duration: 0.18).fps60, value: module.engine.display)
                 ForEach(rows.indices, id: \.self) { r in
                     HStack(spacing: g) {
                         ForEach(rows[r], id: \.self) { k in

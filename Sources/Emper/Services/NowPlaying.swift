@@ -32,10 +32,14 @@ final class NowPlaying: ObservableObject {
     @Published private(set) var title = ""
     @Published private(set) var artist = ""
     @Published private(set) var album = ""
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false {
+        didSet { if isPlaying != oldValue { syncLyricTimer() } }
+    }
     @Published private(set) var duration: Double = 0
     @Published private(set) var artwork: NSImage?
-    @Published private(set) var lyrics: [LyricLine] = []
+    @Published private(set) var lyrics: [LyricLine] = [] {
+        didSet { syncLyricTimer() }
+    }
     @Published private(set) var lyricsStatus = ""
     /// Index of the lyric line playing now (published only when it changes).
     @Published private(set) var lyricIndex: Int?
@@ -46,7 +50,7 @@ final class NowPlaying: ObservableObject {
     @Published private(set) var source: MediaSource = .none
     @Published var status = ""
     @Published var lyricsEnabled = false {
-        didSet { if lyricsEnabled != oldValue { loadLyrics() } }
+        didSet { if lyricsEnabled != oldValue { loadLyrics(); syncLyricTimer() } }
     }
     /// Show the current lyric line inside the idle live activity.
     @Published var idleLyrics = true
@@ -93,7 +97,6 @@ final class NowPlaying: ObservableObject {
         isPlaying ? position + Date().timeIntervalSince(positionStamp) : position
     }
     var isRunning: Bool { player.isRunning }
-    /// Search (and AppleScript extras) only exist for Spotify and Apple Music.
     /// Name of the app playing now.
     var sourceName: String {
         guard let b = systemSource else { return player.name }
@@ -102,6 +105,7 @@ final class NowPlaying: ObservableObject {
     }
 
     private var lyricTimer: Timer?
+    var isLyricTimerRunning: Bool { lyricTimer != nil }
 
     private init() {
         for p in Player.allCases {
@@ -117,9 +121,18 @@ final class NowPlaying: ObservableObject {
                 self.resyncPosition()
             }
         }
-        // Current lyric line, published only when it changes (drives the idle island's width).
-        lyricTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tickLyric() }
+    }
+
+    /// Runs the 5-Hz lyric line check only while a song with synced lyrics is actively playing.
+    private func syncLyricTimer() {
+        let need = isPlaying && lyricsEnabled && !lyrics.isEmpty
+        if need, lyricTimer == nil {
+            lyricTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tickLyric() }
+            }
+        } else if !need, let t = lyricTimer {
+            t.invalidate()
+            lyricTimer = nil
         }
     }
 
@@ -501,22 +514,9 @@ final class NowPlaying: ObservableObject {
             }
             let lines = LRC.parse(r.syncedLyrics ?? "")
             self.lyrics = lines
+            self.tickLyric()
             self.lyricsStatus = lines.isEmpty ? (r.plainLyrics == nil ? "No lyrics found" : "No synced lyrics") : ""
         }
-    }
-
-    /// Apple Music: play a song from the person's library by title and artist. False when it isn't there.
-    func playFromMusicLibrary(title: String, artist: String) -> Bool {
-        func q(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
-        let src = """
-        tell application id "com.apple.Music"
-            set hits to (every track of library playlist 1 whose name is "\(q(title))" and artist contains "\(q(artist))")
-            if hits is {} then return "none"
-            play item 1 of hits
-            return "ok"
-        end tell
-        """
-        return run(src, for: .music) == "ok"
     }
 
     // MARK: AppleScript

@@ -866,8 +866,9 @@ store.holdExpanded = true
               c.model.config.homeSlotScales[3] == 1.5)
         c.model.onHomeSlots(HomeLayout.swapped(c.model.config.homeSlots, 0, 2))
         c.model.cancelEdit()
-        check("cancel puts placeholders and sizes back \(c.model.config.homeSlots) \(c.model.config.homeScales)",
-              c.model.config.homeSlots == ["timer", "music", "stats"] && c.model.config.homeSlotScales == [1, 1, 1] && !c.model.editingHome)
+        check("cancel puts placeholders, main index and sizes back \(c.model.config.homeSlots) main \(c.model.config.homeMainIndex)",
+              c.model.config.homeSlots == ["timer", "music", "stats"] && c.model.config.homeSlotScales == [1, 1, 1]
+              && c.model.config.homeMainIndex == 1 && store.display(for: screen)[.top].homeMain == 1 && !c.model.editingHome)
         c.model.onHomeSlots(["timer", "music", "stats"])
 
         let stats = SystemStats.shared
@@ -883,6 +884,28 @@ store.holdExpanded = true
         t.adjust(minutes: 2)
         check("timer +2 min -> 7:00", TimerService.format(t.display()) == "7:00")
         t.adjust(minutes: -2)
+
+        let flushURL = FileManager.default.temporaryDirectory.appendingPathComponent("emper-flush-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: flushURL) }
+        let flushStore = ConfigStore(url: flushURL)
+        flushStore.setShowInFullScreen(false)
+        let unwrittenBeforeFlush = !FileManager.default.fileExists(atPath: flushURL.path)
+        flushStore.flush()
+        let reloaded = ConfigStore(url: flushURL)
+        check("config flush writes pending save before quit", unwrittenBeforeFlush && !reloaded.config.showInFullScreen)
+
+        let np = NowPlaying.shared
+        let prevLyrics = np.lyricsEnabled
+        np.simulate(title: "", playing: false)
+        np.lyricsEnabled = true
+        let offIdle = !np.isLyricTimerRunning
+        np.simulate(title: "Song", playing: true)
+        np.simulateLyrics([LyricLine(time: 0, text: "Hello")])
+        let onPlaying = np.isLyricTimerRunning
+        np.simulate(title: "", playing: false)
+        let offCleared = !np.isLyricTimerRunning
+        np.lyricsEnabled = prevLyrics
+        check("lyric timer runs only while playing with lyrics", offIdle && onPlaying && offCleared)
 
     }
 

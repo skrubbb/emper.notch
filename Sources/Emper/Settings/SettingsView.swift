@@ -292,7 +292,7 @@ struct EmperSwitch: View {
         .frame(width: 34, height: 20)
         .opacity(enabled ? 1 : 0.4)
         .contentShape(Capsule())
-        .onTapGesture { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { isOn.toggle() } }
+        .onTapGesture { withAnimation(Animation.spring(response: 0.25, dampingFraction: 0.8).fps60) { isOn.toggle() } }
         .accessibilityElement()
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(isOn ? "On" : "Off")
@@ -604,7 +604,7 @@ private struct ChangelogRow: View {
     var body: some View {
         let isOpen = fold.open ?? current
         VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.easeOut(duration: 0.18)) { fold.open = !isOpen } } label: {
+            Button { withAnimation(Animation.easeOut(duration: 0.18).fps60) { fold.open = !isOpen } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                         .rotationEffect(.degrees(isOpen ? 90 : 0))

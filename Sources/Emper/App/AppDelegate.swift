@@ -28,9 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
-    /// Round 28: the Quick Note's last keys are written before quitting.
+    /// Round 28: the Quick Note's last keys and any pending setting change are written before quitting.
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { QuickNote.shared.flush() }
+        MainActor.assumeIsolated {
+            QuickNote.shared.flush()
+            if !selfTest { store.flush() }
+        }
         if !selfTest { AppFlavor.reopenRelease() }
     }
 

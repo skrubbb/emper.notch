@@ -114,7 +114,7 @@ struct QuickNoteView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
-        .animation(.easeOut(duration: 0.12), value: arm.armed)
+        .animation(Animation.easeOut(duration: 0.12).fps60, value: arm.armed)
         .help(arm.armed ? "Click again to delete the note" : "Delete the note")
     }
 }

@@ -44,7 +44,7 @@ struct ClipboardView: View {
             }
         }
         .foregroundStyle(Color.primary)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: history.items)
+        .animation(Animation.spring(response: 0.3, dampingFraction: 0.85).fps60, value: history.items)
     }
 
     private func row(_ item: ClipboardHistory.Item) -> some View {

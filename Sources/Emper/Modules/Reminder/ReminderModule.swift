@@ -132,7 +132,7 @@ final class ReminderDraft: ObservableObject {
                 // Round 29: the confirmation shows for about 2 seconds.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                     guard self.status == .added(shown) else { return }
-                    withAnimation(.easeOut(duration: 0.25)) { self.status = .idle }
+                    withAnimation(Animation.easeOut(duration: 0.25).fps60) { self.status = .idle }
                 }
             case .failure(.denied):
                 status = .denied
