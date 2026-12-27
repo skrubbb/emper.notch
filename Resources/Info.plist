@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.2.1</string>
+	<string>0.3.0</string>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -29,9 +29,9 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Emper adds the reminders you type in its Reminder placeholder to Apple Reminders, then reads each one back to confirm it was added.</string>
+	<string>Emper lists your upcoming Apple Reminders, lets you check them off, and adds new reminders directly from the island.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Emper adds the reminders you type in its Reminder placeholder to Apple Reminders, then reads each one back to confirm it was added.</string>
+	<string>Emper lists your upcoming Apple Reminders, lets you check them off, and adds new reminders directly from the island.</string>
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUAutomaticallyUpdate</key>

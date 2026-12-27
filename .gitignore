@@ -7,3 +7,9 @@ build/
 .sparkle-tools/
 graphify-out/
 internal/
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.mobileprovision

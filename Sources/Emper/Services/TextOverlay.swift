@@ -192,7 +192,13 @@ struct OverlayTextBox: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centered ? .top : .topLeading)
         .clipped()
         .background(ScreenAnchorView(anchor: anchor) { rect in
-            if overlay.activeID == id { TextOverlay.shared.move(to: rect) }
+            if overlay.activeID == id {
+                TextOverlay.shared.move(to: rect)
+            } else if overlay.request == id, rect.width > 4, rect.height > 4 {
+                DispatchQueue.main.async {
+                    if overlay.request == id, overlay.activeID != id { begin() }
+                }
+            }
         })
         .contentShape(Rectangle())
         .onTapGesture { begin() }

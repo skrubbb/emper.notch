@@ -574,4 +574,66 @@ struct ChangelogTests {
         #expect(zip(v, v.dropFirst()).allSatisfy { $0.lexicographicallyPrecedes($1) == false && $0 != $1 })
         #expect(Changelog.all.allSatisfy { !$0.changes.isEmpty })
     }
+
+    @Test func parsesAppcastReleaseNotes() {
+        let html = "<h2>0.2.2</h2><ul><li>First <code>fps60</code> &amp; light</li>\n<li>Second\n line &quot;ok&quot; &#39;hi&#39;</li></ul>"
+        #expect(Changelog.parseReleaseNotes(html) == ["First fps60 & light", "Second line \"ok\" 'hi'"])
+        #expect(Changelog.parseReleaseNotes("- Plain one\n• Plain two\n\n") == ["Plain one", "Plain two"])
+        #expect(Changelog.parseReleaseNotes(nil).isEmpty)
+        #expect(Changelog.parseReleaseNotes("   ").isEmpty)
+    }
+}
+
+struct ReminderLogicTests {
+    private var cal: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(secondsFromGMT: 0)!
+        return c
+    }
+
+    private func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    @Test func sortsOverdueTodayTomorrowUpcomingAnytime() {
+        let now = date(2026, 6, 15, 12, 0) // Monday
+        let anytime = ReminderRecord(id: "a", title: "Buy cables")
+        let upcoming = ReminderRecord(id: "u", title: "Renew license", dueDate: date(2026, 6, 19, 10, 0), hasTime: true)
+        let tomorrow = ReminderRecord(id: "tm", title: "Review storyboard", dueDate: date(2026, 6, 16, 9, 0), hasTime: true)
+        let todayLate = ReminderRecord(id: "t2", title: "Dentist", dueDate: date(2026, 6, 15, 18, 0), hasTime: true)
+        let todayEarly = ReminderRecord(id: "t1", title: "Export icon", dueDate: date(2026, 6, 15, 15, 30), hasTime: true)
+        let overdue = ReminderRecord(id: "o", title: "Send reel", dueDate: date(2026, 6, 15, 11, 0), hasTime: true)
+        let allDayToday = ReminderRecord(id: "ad", title: "Submit invoice", dueDate: date(2026, 6, 15, 0, 0), hasTime: false)
+
+        let sorted = ReminderPresentation.sort([anytime, upcoming, tomorrow, todayLate, overdue, todayEarly, allDayToday],
+                                               now: now, calendar: cal)
+        #expect(sorted.map(\.id) == ["o", "ad", "t1", "t2", "tm", "u", "a"])
+        #expect(ReminderPresentation.bucket(for: allDayToday, now: now, calendar: cal) == .today)
+        #expect(ReminderPresentation.bucket(for: overdue, now: now, calendar: cal) == .overdue)
+    }
+
+    @Test func formatsDueLabelsAndSummaryBadges() {
+        let now = date(2026, 6, 15, 12, 0) // Monday
+        let loc = Locale(identifier: "en_GB")
+        let overdueToday = ReminderRecord(id: "1", title: "Late", dueDate: date(2026, 6, 15, 11, 0), hasTime: true)
+        let overdueYest = ReminderRecord(id: "2", title: "Older", dueDate: date(2026, 6, 14, 0, 0), hasTime: false)
+        let todayAllDay = ReminderRecord(id: "3", title: "Today", dueDate: date(2026, 6, 15, 0, 0), hasTime: false)
+        let tomorrow = ReminderRecord(id: "4", title: "Next", dueDate: date(2026, 6, 16, 9, 0), hasTime: true)
+        let anytime = ReminderRecord(id: "5", title: "Someday")
+
+        #expect(ReminderPresentation.dueLabel(for: overdueToday, now: now, calendar: cal, locale: loc) == "11:00")
+        #expect(ReminderPresentation.dueLabel(for: overdueYest, now: now, calendar: cal, locale: loc) == "Yesterday")
+        #expect(ReminderPresentation.dueLabel(for: overdueYest, now: now, compact: true, calendar: cal, locale: loc) == "Yest")
+        #expect(ReminderPresentation.dueLabel(for: todayAllDay, now: now, calendar: cal, locale: loc) == "Today")
+        #expect(ReminderPresentation.dueLabel(for: tomorrow, now: now, compact: true, calendar: cal, locale: loc) == "Tmrw")
+        #expect(ReminderPresentation.dueLabel(for: anytime, now: now, calendar: cal, locale: loc).isEmpty)
+
+        #expect(ReminderPresentation.summaryBadge(for: [], now: now, calendar: cal) == nil)
+        #expect(ReminderPresentation.summaryBadge(for: [overdueToday, todayAllDay], now: now, calendar: cal)
+                == ReminderSummary(text: "1 overdue", urgent: true))
+        #expect(ReminderPresentation.summaryBadge(for: [todayAllDay, tomorrow], now: now, calendar: cal)
+                == ReminderSummary(text: "1 today", urgent: false))
+        #expect(ReminderPresentation.summaryBadge(for: [tomorrow, anytime], now: now, calendar: cal)
+                == ReminderSummary(text: "2 upcoming", urgent: false))
+    }
 }

@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SelfTest.renderStats(manager: islands, store: store, to: dir)
             } else if CommandLine.arguments.count > i + 2, CommandLine.arguments[i + 2] == "music" {
                 SelfTest.renderMusicCards(manager: islands, store: store, dock: dock, to: dir)
+            } else if CommandLine.arguments.count > i + 2, CommandLine.arguments[i + 2] == "reminder" {
+                SelfTest.renderReminder(manager: islands, store: store, to: dir)
             } else {
                 SelfTest.render(manager: islands, store: store, dock: dock, to: dir)
             }

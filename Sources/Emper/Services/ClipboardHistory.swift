@@ -68,5 +68,14 @@ final class ClipboardHistory: ObservableObject {
         add(item.text)
     }
 
+    func remove(_ id: UUID) { items.removeAll { $0.id == id } }
+
+    /// Preview helper for `--render` (never touches the user's real pasteboard).
+    func seedPreview(_ texts: [String]) {
+        items = texts.enumerated().map { i, t in
+            Item(text: t, date: Date().addingTimeInterval(Double(-i * 180)))
+        }
+    }
+
     func clear() { items = [] }
 }

@@ -143,10 +143,12 @@ final class NowPlaying: ObservableObject {
 
     private func resyncPosition() {
         guard systemSource == nil else { SystemMedia.shared.send("refresh"); return }
-        if let p = run("tell application id \"\(player.bundleID)\" to return player position"),
-           let v = Double(p.replacingOccurrences(of: ",", with: ".")) {
-            position = v
-            positionStamp = Date()
+        let p = player, key = trackKey
+        runAsync("tell application id \"\(p.bundleID)\" to return player position", for: p) { [weak self] out, _ in
+            guard let self, self.systemSource == nil, self.player == p, self.trackKey == key,
+                  let out, let v = Double(out.replacingOccurrences(of: ",", with: ".")) else { return }
+            self.position = v
+            self.positionStamp = Date()
         }
     }
 
@@ -378,7 +380,7 @@ final class NowPlaying: ObservableObject {
             player = r
             return command(cmd)
         }
-        run("tell application id \"\(player.bundleID)\" to \(cmd)")
+        runAsync("tell application id \"\(player.bundleID)\" to \(cmd)", for: player)
     }
 
     /// Jump to `seconds` in the current track (Spotify and Music both take seconds).
@@ -407,22 +409,39 @@ final class NowPlaying: ObservableObject {
     /// over a paused one. Only asks apps that are already running (AppleScript would launch them).
     func refreshIfRunning() {
         guard !offline, scriptingAllowed else { return }
-        var paused: (Player, [String])?
-        for p in Player.allCases where p.isRunning {
-            let script = """
-            tell application id "\(p.bundleID)"
-                if player state is stopped then return "stopped"
-                set t to current track
-                return (name of t) & tab & (artist of t) & tab & (album of t) & tab & (player state as string) & tab & (player position as string) & tab & ((duration of t) as string)
-            end tell
-            """
-            guard let out = run(script, for: p) else { continue }
-            let f = out.components(separatedBy: "\t")
-            guard f.count == 6 else { continue }
-            if f[3] == "playing" { return apply(fields: f, from: p) }
-            if paused == nil { paused = (p, f) }
+        let running = Player.allCases.filter(\.isRunning)
+        guard !running.isEmpty else { return }
+        Self.scriptQueue.async {
+            var chosen: (Player, [String])?
+            var errHit: (Player, Int)?
+            for p in running {
+                let script = """
+                tell application id "\(p.bundleID)"
+                    if player state is stopped then return "stopped"
+                    set t to current track
+                    return (name of t) & tab & (artist of t) & tab & (album of t) & tab & (player state as string) & tab & (player position as string) & tab & ((duration of t) as string)
+                end tell
+                """
+                let r = Self.execScript(script)
+                if let code = r.errorCode { errHit = (p, code); continue }
+                guard let out = r.string else { continue }
+                let f = out.components(separatedBy: "\t")
+                guard f.count == 6 else { continue }
+                if f[3] == "playing" { chosen = (p, f); break }
+                if chosen == nil { chosen = (p, f) }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { [weak self] in
+                    guard let self, !self.offline, self.scriptingAllowed else { return }
+                    if let (p, f) = chosen {
+                        if self.hasTrack, self.isPlaying, f[3] != "playing" { return }
+                        self.apply(fields: f, from: p)
+                    } else if let (p, code) = errHit {
+                        self.reportScriptError(code, for: p)
+                    }
+                }
+            }
         }
-        if let (p, f) = paused { apply(fields: f, from: p) }
     }
 
     private func apply(fields f: [String], from p: Player) {
@@ -452,15 +471,30 @@ final class NowPlaying: ObservableObject {
         let key = trackKey
         if player == .music {
             // Music has no artwork URL; the artwork's raw image data comes straight from AppleScript.
-            guard isRunning, let d = descriptor("tell application id \"\(Player.music.bundleID)\" to get raw data of artwork 1 of current track")?.data,
-                  let img = NSImage(data: d) else { return }
-            artwork = img
+            guard isRunning, scriptingAllowed else { return }
+            runAsync("tell application id \"\(Player.music.bundleID)\" to get raw data of artwork 1 of current track",
+                     for: .music, wantData: true) { [weak self] _, d in
+                guard let self, self.trackKey == key, let d, let img = NSImage(data: d) else { return }
+                self.artwork = img
+            }
             return
         }
-        let urlString = url ?? (isRunning ? run("tell application id \"\(player.bundleID)\" to return artwork url of current track") : nil)
-        if urlString == nil, player == .spotify, let id = spotifyTrackID { return loadSpotifyCover(id, key: key) }
+        if let url { return fetchArtwork(urlString: url, key: key) }
+        if isRunning, scriptingAllowed {
+            let p = player
+            runAsync("tell application id \"\(p.bundleID)\" to return artwork url of current track", for: p) { [weak self] s, _ in
+                guard let self, self.trackKey == key else { return }
+                if let s { self.fetchArtwork(urlString: s, key: key) }
+                else if p == .spotify, let id = self.spotifyTrackID { self.loadSpotifyCover(id, key: key) }
+            }
+            return
+        }
+        if player == .spotify, let id = spotifyTrackID { loadSpotifyCover(id, key: key) }
+    }
+
+    private func fetchArtwork(urlString: String, key: String) {
         // Artwork over HTTPS only (no plain-HTTP fetch of a URL reported by another app).
-        guard let s = urlString, let u = URL(string: s), u.scheme?.lowercased() == "https" else { return }
+        guard let u = URL(string: urlString), u.scheme?.lowercased() == "https" else { return }
         artworkTask = Task { [weak self] in
             guard let (data, _) = try? await URLSession.shared.data(from: u), let img = NSImage(data: data) else { return }
             guard let self, self.trackKey == key else { return }
@@ -521,24 +555,43 @@ final class NowPlaying: ObservableObject {
 
     // MARK: AppleScript
 
-    @discardableResult
-    private func run(_ source: String, for p: Player? = nil) -> String? {
-        descriptor(source, for: p)?.stringValue
+    /// Serial background queue: NSAppleScript is not thread-safe across threads and must never block the UI.
+    private static let scriptQueue = DispatchQueue(label: "com.skrubbb.emper.applescript", qos: .userInitiated)
+
+    private func reportScriptError(_ code: Int, for p: Player) {
+        status = code == -1743
+            ? "Allow Emper to control \(p.name) in System Settings › Privacy & Security › Automation"
+            : "Couldn't reach \(p.name) (\(code))"
     }
 
-    private func descriptor(_ source: String, for p: Player? = nil) -> NSAppleEventDescriptor? {
+    private func runAsync(_ source: String, for p: Player? = nil, wantData: Bool = false,
+                          done: (@MainActor (String?, Data?) -> Void)? = nil) {
         // Never touch another app without the person's opt-in (this is what makes macOS ask).
-        guard scriptingAllowed, !offline else { return nil }
-        let p = p ?? player
+        guard scriptingAllowed, !offline else { done?(nil, nil); return }
+        let target = p ?? player
+        Self.scriptQueue.async {
+            let r = Self.execScript(source, wantData: wantData)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { [weak self] in
+                    guard let self else { return }
+                    if let code = r.errorCode {
+                        self.reportScriptError(code, for: target)
+                        done?(nil, nil)
+                    } else {
+                        done?(r.string, r.data)
+                    }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func execScript(_ source: String, wantData: Bool = false)
+        -> (string: String?, data: Data?, errorCode: Int?) {
         var err: NSDictionary?
         let result = NSAppleScript(source: source)?.executeAndReturnError(&err)
         if let err {
-            let code = err[NSAppleScript.errorNumber] as? Int ?? 0
-            status = code == -1743
-                ? "Allow Emper to control \(p.name) in System Settings › Privacy & Security › Automation"
-                : "Couldn't reach \(p.name) (\(code))"
-            return nil
+            return (nil, nil, err[NSAppleScript.errorNumber] as? Int ?? 0)
         }
-        return result
+        return (wantData ? nil : result?.stringValue, wantData ? result?.data : nil, nil)
     }
 }

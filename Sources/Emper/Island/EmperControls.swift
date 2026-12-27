@@ -6,6 +6,7 @@ import SwiftUI
 struct DropdownOption: Identifiable, Equatable {
     let id: String
     let label: String
+    var dot: Color? = nil
 }
 
 /// Round 29: Emper's own dropdown. A macOS menu opens as its own window and can run past the Emper (moving
@@ -178,6 +179,9 @@ private struct DropdownHost: ViewModifier {
         return Button { center.choose(o.id) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).opacity(on ? 1 : 0).frame(width: 9)
+                if let dot = o.dot {
+                    Circle().fill(dot).frame(width: 6, height: 6)
+                }
                 Text(o.label).font(.system(size: 10.5, weight: on ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -206,12 +210,15 @@ final class CalendarPageState: ObservableObject {
 /// one click. Weeks start on the system's first weekday. Drawn inside a `EmperDropdown` popover.
 struct EmperCalendar: View {
     static let size = CGSize(width: 168, height: 194)
+    static let landscapeSize = CGSize(width: 312, height: 98)
     let selected: Date
+    let landscape: Bool
     let pick: (Date) -> Void
     @StateObject private var page: CalendarPageState
 
-    init(selected: Date, pick: @escaping (Date) -> Void) {
+    init(selected: Date, landscape: Bool = false, pick: @escaping (Date) -> Void) {
         self.selected = selected
+        self.landscape = landscape
         self.pick = pick
         let cal = Calendar.current
         _page = StateObject(wrappedValue: CalendarPageState(
@@ -221,42 +228,94 @@ struct EmperCalendar: View {
     private var cal: Calendar { Calendar.current }
 
     var body: some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 0) {
-                arrow("chevron.left") { shift(.month, -1) }
-                Text(Self.monthName(page.month)).font(.system(size: 10.5, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                arrow("chevron.right") { shift(.month, 1) }
-                Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 12).padding(.horizontal, 3)
-                arrow("chevron.left") { shift(.year, -1) }
-                Text(String(cal.component(.year, from: page.month))).font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .frame(width: 32)
-                arrow("chevron.right") { shift(.year, 1) }
-            }
-            .frame(height: 18)
-            HStack(spacing: 0) {
-                ForEach(Array(weekdays.enumerated()), id: \.offset) { _, w in
-                    Text(w).font(.system(size: 8.5, weight: .medium)).foregroundStyle(Color.primary.opacity(0.5))
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 11)
-            VStack(spacing: 1) {
-                ForEach(0..<6, id: \.self) { w in
+        if landscape {
+            HStack(spacing: 8) {
+                VStack(spacing: 4) {
                     HStack(spacing: 0) {
-                        ForEach(0..<7, id: \.self) { i in cell(days[w * 7 + i]) }
+                        arrow("chevron.left") { shift(.month, -1) }
+                        Text(Self.monthName(page.month)).font(.system(size: 10.5, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                        arrow("chevron.right") { shift(.month, 1) }
+                    }
+                    .frame(height: 16)
+                    HStack(spacing: 0) {
+                        arrow("chevron.left") { shift(.year, -1) }
+                        Text(String(cal.component(.year, from: page.month))).font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .frame(maxWidth: .infinity)
+                        arrow("chevron.right") { shift(.year, 1) }
+                    }
+                    .frame(height: 16)
+                    Spacer(minLength: 0)
+                    VStack(spacing: 4) {
+                        HStack(spacing: 4) {
+                            quick("Today", 0)
+                            quick("Tmrw", 1)
+                        }
+                        quick("Next week", 7)
                     }
                 }
+                .frame(width: 108)
+
+                Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1)
+
+                VStack(spacing: 2) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(weekdays.enumerated()), id: \.offset) { _, w in
+                            Text(w).font(.system(size: 8.5, weight: .medium)).foregroundStyle(Color.primary.opacity(0.5))
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .frame(height: 10)
+                    VStack(spacing: 0) {
+                        ForEach(0..<6, id: \.self) { w in
+                            HStack(spacing: 0) {
+                                ForEach(0..<7, id: \.self) { i in cell(days[w * 7 + i], rowHeight: 13) }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
-            HStack(spacing: 4) {
-                quick("Today", 0)
-                quick("Tomorrow", 1)
-                quick("Next week", 7)
+            .padding(4)
+            .frame(width: Self.landscapeSize.width, height: Self.landscapeSize.height, alignment: .top)
+        } else {
+            VStack(spacing: 3) {
+                HStack(spacing: 0) {
+                    arrow("chevron.left") { shift(.month, -1) }
+                    Text(Self.monthName(page.month)).font(.system(size: 10.5, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                    arrow("chevron.right") { shift(.month, 1) }
+                    Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 12).padding(.horizontal, 3)
+                    arrow("chevron.left") { shift(.year, -1) }
+                    Text(String(cal.component(.year, from: page.month))).font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .frame(width: 32)
+                    arrow("chevron.right") { shift(.year, 1) }
+                }
+                .frame(height: 18)
+                HStack(spacing: 0) {
+                    ForEach(Array(weekdays.enumerated()), id: \.offset) { _, w in
+                        Text(w).font(.system(size: 8.5, weight: .medium)).foregroundStyle(Color.primary.opacity(0.5))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: 11)
+                VStack(spacing: 1) {
+                    ForEach(0..<6, id: \.self) { w in
+                        HStack(spacing: 0) {
+                            ForEach(0..<7, id: \.self) { i in cell(days[w * 7 + i], rowHeight: 19) }
+                        }
+                    }
+                }
+                HStack(spacing: 4) {
+                    quick("Today", 0)
+                    quick("Tomorrow", 1)
+                    quick("Next week", 7)
+                }
+                .frame(height: 18)
             }
-            .frame(height: 18)
+            .padding(6)
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         }
-        .padding(6)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
     }
 
     static func monthName(_ d: Date) -> String {
@@ -282,16 +341,16 @@ struct EmperCalendar: View {
         page.month = cal.date(byAdding: c, value: n, to: page.month) ?? page.month
     }
 
-    private func cell(_ day: Date) -> some View {
+    private func cell(_ day: Date, rowHeight: CGFloat = 19) -> some View {
         let inMonth = cal.isDate(day, equalTo: page.month, toGranularity: .month)
         let on = cal.isDate(day, inSameDayAs: selected)
         let today = cal.isDateInToday(day)
         return Button { pick(cal.startOfDay(for: day)) } label: {
             Text(String(cal.component(.day, from: day)))
-                .font(.system(size: 9.5, weight: on || today ? .bold : .regular).monospacedDigit())
+                .font(.system(size: rowHeight <= 14 ? 9 : 9.5, weight: on || today ? .bold : .regular).monospacedDigit())
                 .foregroundStyle(on ? Color.white : today ? EditPalette.accent : Color.primary.opacity(inMonth ? 0.9 : 0.3))
-                .frame(maxWidth: .infinity).frame(height: 19)
-                .background(Circle().fill(on ? EditPalette.accent : Color.clear).frame(width: 19, height: 19))
+                .frame(maxWidth: .infinity).frame(height: rowHeight)
+                .background(Circle().fill(on ? EditPalette.accent : Color.clear).frame(width: rowHeight, height: rowHeight))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

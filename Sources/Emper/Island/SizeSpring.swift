@@ -19,6 +19,9 @@ final class SizeSpring: NSObject {
     private var velocity = CGVector.zero
     private var last: CFTimeInterval = 0
 
+    var isRunning: Bool { link != nil }
+    var onSettle: (() -> Void)?
+
     init(model: IslandModel, host: NSView?) {
         self.model = model
         self.host = host
@@ -83,5 +86,6 @@ final class SizeSpring: NSObject {
             && abs(velocity.dx) < 4 && abs(velocity.dy) < 4
         if settled { cur = target; stop() }
         jump(to: cur)
+        if settled { onSettle?() }
     }
 }

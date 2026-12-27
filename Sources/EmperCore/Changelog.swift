@@ -1,15 +1,29 @@
 /// What changed in each release, newest first, shown in Settings › About (0.1.3).
 /// Only the last `keep` releases ship, so someone who skipped a few updates in a busy week still sees them.
+import Foundation
+
 public enum Changelog {
     public struct Release: Equatable, Sendable {
         public let version: String
         public let date: String
         public let changes: [String]
+        public init(version: String, date: String, changes: [String]) {
+            self.version = version; self.date = date; self.changes = changes
+        }
     }
 
     public static let keep = 5
 
     public static let all: [Release] = [
+        Release(version: "0.3.0", date: "2026-12-27", changes: [
+            "Reminders is out of the experimental list: view your upcoming Apple Reminders chronologically (Overdue, Today, Tomorrow, Upcoming), check them off with a 2-second Undo grace, or right-click to delete.",
+            "Quick Add (+): add new reminders inline with auto-focused title and note fields, one-tap Today/Tmrw chips, a zero-scroll landscape calendar, direct time typing or All-day toggle, repeat rules, and list selection.",
+            "Reminders adapts cleanly across all Emper sizes: top/bottom tabs, 1×/1.5×/2× Home side cards, and left/right vertical Empers, staying 100% event-driven with zero background polling.",
+            "Settings › About now previews the changelog of a newly available update before you install it.",
+            "Lighter WindowServer footprint: each Emper now sizes its backing panel strictly to its own active tabs and idle activities.",
+            "Smoother UI: AppleScript playback calls now run off the main thread, and the 10 Hz hover loop skips work while the cursor is stationary and all Empers are closed.",
+            "Fixed a position blink when adding, removing, or cancelling placeholders in Edit mode.",
+        ]),
         Release(version: "0.2.1", date: "2026-12-02", changes: [
             "Every animation is now capped at 60 fps, including Settings, so 120 Hz screens draw less.",
             "Cards in an open Emper are now solid instead of gradient, without the inner shadow.",
@@ -63,4 +77,40 @@ public enum Changelog {
 
     /// The newest `keep` releases.
     public static var recent: [Release] { Array(all.prefix(keep)) }
+
+    /// Extracts bullet lines from a Sparkle appcast `<description>` (HTML `<li>` or plain bullets).
+    public static func parseReleaseNotes(_ raw: String?) -> [String] {
+        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let range = NSRange(raw.startIndex..., in: raw)
+        if let liRe = try? NSRegularExpression(pattern: #"<li[^>]*>(.*?)</li>"#, options: [.caseInsensitive, .dotMatchesLineSeparators]) {
+            let matches = liRe.matches(in: raw, range: range)
+            if !matches.isEmpty {
+                return matches.compactMap { m -> String? in
+                    guard let r = Range(m.range(at: 1), in: raw) else { return nil }
+                    let cleaned = decodeHTML(stripTags(String(raw[r])))
+                        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    return cleaned.isEmpty ? nil : cleaned
+                }
+            }
+        }
+        return raw.split(whereSeparator: \.isNewline).compactMap { line in
+            var s = line.trimmingCharacters(in: .whitespaces)
+            for prefix in ["- ", "• ", "* "] where s.hasPrefix(prefix) { s = String(s.dropFirst(prefix.count)); break }
+            s = s.trimmingCharacters(in: .whitespaces)
+            return s.isEmpty ? nil : s
+        }
+    }
+
+    private static func stripTags(_ s: String) -> String {
+        s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+    }
+
+    private static func decodeHTML(_ s: String) -> String {
+        var out = s
+        for (entity, ch) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""),
+                             ("&#39;", "'"), ("&#x27;", "'"), ("&apos;", "'"), ("&nbsp;", " ")] {
+            out = out.replacingOccurrences(of: entity, with: ch)
+        }
+        return out
+    }
 }

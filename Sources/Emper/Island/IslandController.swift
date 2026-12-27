@@ -151,7 +151,13 @@ final class IslandController {
     /// Set by the manager: applies a change to this island's saved config.
     var onEdit: ((inout IslandConfig) -> Void) -> Void = { _ in }
     private var bag = Set<AnyCancellable>()
-    private lazy var sizeSpring = SizeSpring(model: model, host: panel.contentView)
+    private lazy var sizeSpring: SizeSpring = {
+        let s = SizeSpring(model: model, host: panel.contentView)
+        s.onSettle = { [weak self] in self?.applyPendingPanelFrame() }
+        return s
+    }()
+    /// Deferred panel shrink while SizeSpring is still animating down (avoids a mid-animation snap/blink).
+    private var pendingPanelFrame: CGRect?
     /// Set while a Pencil-mode drag rebuilds: the size jumps with the pointer instead of springing.
     private var snapSize = false
 
@@ -303,11 +309,41 @@ final class IslandController {
             if !ids.contains(model.selectedID) { model.selectedID = ids.first ?? "" }
             if ids.isEmpty, model.isExpanded { setExpanded(false) }
         }
-        let f = IslandGeometry.panelFrame(for: model.config, maxSize: maxSize, in: area)
-        if panel.frame != f { panel.setFrame(f, display: true) }
-        if model.panelFrame != f { model.panelFrame = f }
         refreshSize()
+        let f = IslandGeometry.panelFrame(for: model.config, maxSize: maxSize, in: area)
+        applyPanelFrame(f)
+        refreshHitbox()
         timerChanged()
+    }
+
+    private func applyPanelFrame(_ f: CGRect) {
+        if panel.frame == f {
+            pendingPanelFrame = nil
+            if model.panelFrame != f { model.panelFrame = f }
+            return
+        }
+        let isPureShrink = panel.frame.contains(f)
+            && (f.width < panel.frame.width - 0.5 || f.height < panel.frame.height - 0.5)
+        let stillWide = sizeSpring.isRunning
+            || model.drawSize.width > f.width + 0.5
+            || model.drawSize.height > f.height + 0.5
+        if isPureShrink && stillWide && !snapSize {
+            pendingPanelFrame = f
+            return
+        }
+        pendingPanelFrame = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if model.panelFrame != f { model.panelFrame = f }
+        panel.setFrame(f, display: false)
+        CATransaction.commit()
+    }
+
+    private func applyPendingPanelFrame() {
+        guard pendingPanelFrame != nil else { return }
+        let f = IslandGeometry.panelFrame(for: model.config, maxSize: maxSize, in: area)
+        applyPanelFrame(f)
+        refreshHitbox()
     }
 
     func musicChanged() {
@@ -356,15 +392,28 @@ final class IslandController {
         return IslandGeometry.expandedSize(content: content, config: model.config, tabBar: hasTabBar, clearance: model.clearance)
     }
 
-    /// Largest state any tab can reach; the panel is sized once for it so it never resizes mid-animation.
+    /// Largest state this Emper's active tabs and idle activities can reach, so the transparent
+    /// panel never allocates backing pixels for modules or overlays this Emper cannot show.
     private var maxSize: CGSize {
         let c = model.config
-        let widestLyric: CGFloat? = NowPlaying.shared.lyricsEnabled ? .greatestFiniteMagnitude : nil
-        var live = IslandGeometry.liveSize(c, lyricWidth: widestLyric, notch: underNotch, below: lyricsBelow)
-        live.width += IslandGeometry.timerChip
-        var sizes = [IslandGeometry.collapsedSize(c), live,
-                     IslandGeometry.toastSize(c, notch: underNotch, wide: true)]
-        sizes += ModuleRegistry.all.map {
+        let hasTimer = slotIDs.contains(ModuleRegistry.timerID) || tabIDs.contains(ModuleRegistry.timerID)
+        var sizes = [IslandGeometry.collapsedSize(c)]
+        if !c.edge.isVertical {
+            if showsMusic {
+                let wantLyric = NowPlaying.shared.lyricsEnabled && (lyricsBelow || NowPlaying.shared.idleLyrics)
+                let widestLyric: CGFloat? = wantLyric ? .greatestFiniteMagnitude : nil
+                var live = IslandGeometry.liveSize(c, lyricWidth: widestLyric, notch: underNotch, below: lyricsBelow)
+                if hasTimer, c.edge != .bottom { live.width += IslandGeometry.timerChip }
+                sizes.append(live)
+            }
+            if hasTimer {
+                sizes.append(c.edge == .bottom ? IslandGeometry.compactTimerSize(c) : IslandGeometry.timerIdleSize(c))
+            }
+        }
+        if model.toast != nil || BluetoothMonitor.shared.isActive {
+            sizes.append(IslandGeometry.toastSize(c, notch: underNotch, wide: true))
+        }
+        sizes += tabIDs.compactMap(ModuleRegistry.descriptor).map {
             IslandGeometry.expandedSize(content: $0.contentSize(c), config: c, tabBar: true, clearance: model.clearance)
         }
         return CGSize(width: sizes.map(\.width).max()!, height: sizes.map(\.height).max()!)
@@ -426,12 +475,12 @@ final class IslandController {
     func showToast(_ t: IslandToast, for seconds: TimeInterval = 3) {
         guard !compact else { return }   // full screen: nothing shows while idle
         model.toast = t
-        refreshSize()
+        rebuild()
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.model.toast?.id == t.id else { return }
                 self.model.toast = nil
-                self.refreshSize()
+                self.rebuild()
             }
         }
     }

@@ -570,8 +570,14 @@ private struct AboutPage: View {
                 .padding(.vertical, 8)
             }
             Card("What's new") {
+                if let r = updates.available, !r.changes.isEmpty,
+                   !Changelog.recent.contains(where: { $0.version == r.version }) {
+                    ChangelogRow(release: Changelog.Release(version: r.version, date: r.date, changes: r.changes),
+                                 badge: "Available", accent: true, defaultOpen: true)
+                }
                 ForEach(Changelog.recent, id: \.version) { r in
-                    ChangelogRow(release: r, current: r.version == updates.current)
+                    let isCurrent = r.version == updates.current
+                    ChangelogRow(release: r, badge: isCurrent ? "Installed" : nil, accent: false, defaultOpen: isCurrent)
                 }
             }
             Card("Links") {
@@ -598,11 +604,13 @@ extension AboutPage {
 /// starts open.
 private struct ChangelogRow: View {
     let release: Changelog.Release
-    let current: Bool
+    var badge: String? = nil
+    var accent = false
+    var defaultOpen = false
     @StateObject private var fold = FoldState()
 
     var body: some View {
-        let isOpen = fold.open ?? current
+        let isOpen = fold.open ?? defaultOpen
         VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(Animation.easeOut(duration: 0.18).fps60) { fold.open = !isOpen } } label: {
                 HStack(spacing: 8) {
@@ -610,11 +618,11 @@ private struct ChangelogRow: View {
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                         .foregroundStyle(SK.muted)
                     Text("Version \(release.version)").foregroundStyle(SK.text)
-                    if current {
-                        Text("Installed").font(.system(size: 10, weight: .medium))
+                    if let badge {
+                        Text(badge).font(.system(size: 10, weight: .medium))
                             .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill(SK.line))
-                            .foregroundStyle(SK.muted)
+                            .background(Capsule().fill(accent ? SK.accent.opacity(0.22) : SK.line))
+                            .foregroundStyle(accent ? SK.accent : SK.muted)
                     }
                     Spacer()
                     Text(release.date).font(.system(size: 11)).foregroundStyle(SK.muted)
@@ -1168,10 +1176,11 @@ private final class PermissionsState: ObservableObject {
     @Published var note: [String: String] = [:]
     private var disarm: DispatchWorkItem?
 
-    /// Reminders belongs to a feature hidden in this release.
-    static var items: [PermissionItem] { all.filter { $0.id != "reminders" || ModuleRegistry.showExperimental } }
+    static var items: [PermissionItem] {
+        all.filter { $0.id != "reminders" || ModuleRegistry.descriptor(ModuleRegistry.reminderID) != nil }
+    }
     private static let all: [PermissionItem] = [
-        PermissionItem(id: "reminders", name: "Reminders", use: "Adds reminders from the Reminder placeholder.",
+        PermissionItem(id: "reminders", name: "Reminders", use: "Lists upcoming reminders and adds new ones.",
                        services: ["Reminders"], pane: "Privacy_Reminders"),
         PermissionItem(id: "automation", name: "Automation (Spotify, Music)", use: "Reads and controls what is playing.",
                        services: ["AppleEvents"], pane: "Privacy_Automation"),

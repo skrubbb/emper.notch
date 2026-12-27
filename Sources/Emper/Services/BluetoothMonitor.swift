@@ -18,6 +18,7 @@ final class BluetoothMonitor: NSObject {
     private var connectNote: IOBluetoothUserNotification?
     private var started = Date.distantFuture
     private var active = false
+    var isActive: Bool { active }
 
     func setActive(_ on: Bool) {
         guard on != active else { return }

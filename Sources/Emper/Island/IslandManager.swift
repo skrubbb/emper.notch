@@ -72,6 +72,7 @@ final class IslandManager {
     private func key(_ s: NSScreen, _ e: IslandEdge) -> String { "\(s.emperID)|\(e.rawValue)" }
 
     func reconcile() {
+        lastPointer = nil
         NowPlaying.shared.lyricsEnabled = store.config.lyricsEnabled
         NowPlaying.shared.scriptingAllowed = store.config.musicAppControl
         if NowPlaying.shared.idleLyrics != store.config.idleLyrics { NowPlaying.shared.idleLyrics = store.config.idleLyrics }
@@ -199,6 +200,7 @@ final class IslandManager {
     private var dragBaseline = NSPasteboard(name: .drag).changeCount
     private var fileDragHandled = false
     private var buttonWasDown = false
+    private var lastPointer: CGPoint?
 
     /// Bench only: a fake cursor fed through the same path as real mouse events.
     var pointerOverride: CGPoint?
@@ -206,6 +208,11 @@ final class IslandManager {
     func pointerMoved() {
         guard followsRealPointer || pointerOverride != nil else { return }
         let p = pointerOverride ?? NSEvent.mouseLocation
+        let down = NSEvent.pressedMouseButtons & 1 != 0
+        let anyOpen = controllers.values.contains { $0.model.isExpanded }
+        // Idle with a stationary cursor and mouse button up: skip re-checking every island's hover rects 10x/sec.
+        if pointerOverride == nil, !anyOpen, !down, !buttonWasDown, !fileDragHandled, p == lastPointer { return }
+        lastPointer = p
         if fileDrag(at: p) { return }
         for c in controllers.values { c.pointerMoved(to: p) }
         schedulePoll(controllers.values.contains { $0.model.isExpanded } ? 1.0 / 60 : 0.1)

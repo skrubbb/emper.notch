@@ -730,6 +730,155 @@ store.holdExpanded = true
         after(1.0) { run(0) }
     }
 
+    /// `--render <dir> reminder`: captures Reminder v2 (Upcoming List, Quick Add, Landscape Calendar,
+    /// 1×/2× side cards, vertical Emper) plus polished Timer & Calculator views as real PNGs.
+    static func renderReminder(manager: IslandManager, store: ConfigStore, to dir: URL) {
+        manager.followsRealPointer = false
+        NowPlaying.shared.offline = true
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let screen = NSScreen.screens.first else { exit(1) }
+        func shot(_ edge: IslandEdge, _ name: String) {
+            guard let c = manager.controller(for: screen, edge: edge), let v = c.panel.contentView,
+                  let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
+        }
+        store.update(screen, .top) {
+            $0.homeEnabled = true
+            $0.moduleIDs = ["reminder", "timer", "calculator", "clipboard", "shelf"]
+            $0.homeSlots = ["reminder", "music", "reminder"]
+            $0.homeSizes = [1.0, 1.0, 2.0]
+            $0.homeMain = 1
+        }
+        store.update(screen, .left) {
+            $0.enabled = true
+            $0.homeEnabled = false
+            $0.moduleIDs = ["reminder", "note"]
+        }
+        store.holdExpanded = true
+        let cal = Calendar.current
+        let now = Date()
+        let todayStart = cal.startOfDay(for: now)
+        let tmrw = cal.date(byAdding: .day, value: 1, to: todayStart) ?? now
+        let fri = cal.date(byAdding: .day, value: 4, to: todayStart) ?? now
+        let yest = cal.date(byAdding: .day, value: -1, to: todayStart) ?? now
+        let sampleLists = [
+            ReminderListOption(id: "work", title: "Work", colorHex: 0x0A84FF, isDefault: true),
+            ReminderListOption(id: "design", title: "Design", colorHex: 0xFF9F0A, isDefault: false),
+            ReminderListOption(id: "personal", title: "Personal", colorHex: 0x30D158, isDefault: false),
+        ]
+        let sampleItems = ReminderPresentation.sort([
+            ReminderRecord(id: "1", title: "Send motion reel cut to client", notes: "Include 60fps export",
+                           dueDate: yest, hasTime: false, listID: "work", listName: "Work", colorHex: 0x0A84FF),
+            ReminderRecord(id: "2", title: "Export Emper 0.2.2 app icon",
+                           dueDate: cal.date(bySettingHour: 15, minute: 30, second: 0, of: todayStart), hasTime: true,
+                           listID: "design", listName: "Design", colorHex: 0xFF9F0A),
+            ReminderRecord(id: "3", title: "Clock in",
+                           dueDate: cal.date(bySettingHour: 9, minute: 5, second: 0, of: tmrw), hasTime: true,
+                           listID: "work", listName: "Work", colorHex: 0x0A84FF, isRepeating: true),
+            ReminderRecord(id: "4", title: "Notion Report",
+                           dueDate: cal.date(bySettingHour: 14, minute: 0, second: 0, of: tmrw), hasTime: true,
+                           listID: "work", listName: "Work", colorHex: 0x0A84FF, isRepeating: true),
+            ReminderRecord(id: "5", title: "Renew Figma Pro seat",
+                           dueDate: cal.date(bySettingHour: 10, minute: 0, second: 0, of: fri), hasTime: true,
+                           listID: "personal", listName: "Personal", colorHex: 0x30D158, isRepeating: true),
+        ], now: now, calendar: cal)
+
+        after(0.8) {
+            // Capture permission gate first (before preview data)
+            manager.controller(for: screen, edge: .top)?.select("reminder")
+            after(0.6) {
+                shot(.top, "reminder-permission-gate")
+                ReminderStore.shared.loadPreview(items: sampleItems, lists: sampleLists)
+                manager.controller(for: screen, edge: .left)?.select("reminder")
+                after(0.8) {
+                    shot(.top, "reminder-top-list")
+                    shot(.left, "reminder-vertical-list")
+                    // Undo grace state
+                    ReminderStore.shared.loadPreview(items: sampleItems, lists: sampleLists, pendingID: "2")
+                    after(0.5) {
+                        shot(.top, "reminder-top-undo")
+                        ReminderStore.shared.loadPreview(items: sampleItems, lists: sampleLists)
+                        // Home 1x + 2x side cards
+                        manager.controller(for: screen, edge: .top)?.select(ModuleRegistry.homeID)
+                        after(0.8) {
+                            shot(.top, "reminder-home-cards")
+                            // Quick Add mode
+                            ReminderBoxIDs.renderAdding = true
+                            ReminderDraft.shared.title = "Send motion reel to client"
+                            ReminderDraft.shared.setDayOffset(1)
+                            ReminderDraft.shared.time = 15 * 60 + 30
+                            ReminderDraft.shared.repeats = .weekly
+                            manager.controller(for: screen, edge: .top)?.select("reminder")
+                            after(0.8) {
+                                shot(.top, "reminder-top-quickadd")
+                                // Landscape Calendar popover open
+                                DropdownCenter.renderOpen = "-day"
+                                manager.controller(for: screen, edge: .top)?.select("timer")
+                                after(0.4) {
+                                    manager.controller(for: screen, edge: .top)?.select("reminder")
+                                    after(0.8) {
+                                        shot(.top, "reminder-top-calendar")
+                                        DropdownCenter.renderOpen = nil
+                                        ReminderBoxIDs.renderAdding = false
+                                        ReminderDraft.shared.reset()
+                                        // Polished Timer & Calculator
+                                        manager.controller(for: screen, edge: .top)?.select("timer")
+                                        after(0.6) {
+                                            shot(.top, "timer-presets")
+                                            manager.controller(for: screen, edge: .top)?.select("calculator")
+                                            after(0.6) {
+                                                shot(.top, "calculator-polished")
+                                                // Clipboard & File Shelf (never touches real pasteboard)
+                                                ClipboardHistory.shared.seedPreview([
+                                                    "Export 60fps ProRes 4444 with alpha",
+                                                    "https://github.com/skrubbb/emper.notch",
+                                                    "Emper 0.2.2 — Reminder v2 & 60fps polish",
+                                                ])
+                                                manager.controller(for: screen, edge: .top)?.select("clipboard")
+                                                after(0.6) {
+                                                    shot(.top, "clipboard-polished")
+                                                    manager.controller(for: screen, edge: .top)?.select("shelf")
+                                                    after(0.6) {
+                                                        shot(.top, "shelf-polished")
+                                                        // Light mode Reminder List & Quick Add
+                                                        store.setGlobal { $0.theme = .light }
+                                                        manager.controller(for: screen, edge: .top)?.select("reminder")
+                                                        after(0.7) {
+                                                            shot(.top, "reminder-light-list")
+                                                            ReminderBoxIDs.renderAdding = true
+                                                            ReminderDraft.shared.title = "Send motion reel to client"
+                                                            ReminderDraft.shared.setDayOffset(1)
+                                                            ReminderDraft.shared.time = 15 * 60 + 30
+                                                            ReminderDraft.shared.repeats = .weekly
+                                                            manager.controller(for: screen, edge: .top)?.select("timer")
+                                                            after(0.3) {
+                                                                manager.controller(for: screen, edge: .top)?.select("reminder")
+                                                                after(0.7) {
+                                                                    shot(.top, "reminder-light-quickadd")
+                                                                    ReminderBoxIDs.renderAdding = false
+                                                                    ReminderDraft.shared.reset()
+                                                                    store.setGlobal { $0.theme = .dark }
+                                                                    store.holdExpanded = false
+                                                                    print("rendered reminder screenshots to \(dir.path)")
+                                                                    exit(0)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static func renderSettings(store: ConfigStore, dock: DockMonitor, to dir: URL) {
         for page in SettingsPage.allCases {
             let v = NSHostingView(rootView: SettingsView(store: store, dock: dock, page: page))
@@ -906,6 +1055,23 @@ store.holdExpanded = true
         let offCleared = !np.isLyricTimerRunning
         np.lyricsEnabled = prevLyrics
         check("lyric timer runs only while playing with lyrics", offIdle && onPlaying && offCleared)
+
+        // Minimal transparent panel size: an Emper without Home/Music/Timer only reserves its active tab.
+        var slimBottom = IslandConfig.defaults(for: .bottom)
+        slimBottom.homeEnabled = false; slimBottom.moduleIDs = [ModuleRegistry.noteID]
+        slimBottom.area = screen.frame
+        let slimB = IslandController(config: slimBottom, area: screen.frame, clearance: 0, hold: false)
+        let slimBW = slimB.panel.frame.width
+        slimB.close()
+        var slimLeft = IslandConfig.defaults(for: .left)
+        slimLeft.homeEnabled = false; slimLeft.moduleIDs = [ModuleRegistry.noteID]
+        slimLeft.area = screen.frame
+        let slimL = IslandController(config: slimLeft, area: screen.frame, clearance: 0, hold: false)
+        let slimLH = slimL.panel.frame.height
+        slimL.close()
+        let pad = 2 * (IslandGeometry.overshootPadding + IslandGeometry.sideButtonRoom)
+        check("panel maxSize minimal: bottom \(Int(slimBW)) == \(Int(IslandGeometry.minOpenWidth + pad)), left \(Int(slimLH)) < 400",
+              abs(slimBW - (IslandGeometry.minOpenWidth + pad)) < 1 && slimLH < 400)
 
     }
 

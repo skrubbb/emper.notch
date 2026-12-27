@@ -5,9 +5,25 @@ import EmperCore
 @MainActor
 final class CalculatorModule: ObservableObject, IslandModule {
     @Published var engine = CalculatorEngine()
+    @Published var copied = false
+    private var copiedWork: DispatchWorkItem?
 
     func makeView() -> AnyView { AnyView(CalculatorView(module: self)) }
     func makeCompactView() -> AnyView? { AnyView(CalculatorCompactView(module: self)) }
+
+    func copyDisplay() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(engine.display, forType: .string)
+        withAnimation(Animation.easeOut(duration: 0.14).fps60) { copied = true }
+        copiedWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                withAnimation(Animation.easeOut(duration: 0.18).fps60) { self?.copied = false }
+            }
+        }
+        copiedWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: w)
+    }
 
     /// Keyboard: digits, . , + - * x / = Return % c Escape Delete. False = not a calculator key.
     func type(_ event: NSEvent) -> Bool {
@@ -51,15 +67,33 @@ struct CalculatorView: View {
             // Keys share whatever height is left under the display (the island size is the same for every tab).
             let h = max((geo.size.height - CalculatorLayout.displayHeight - g * CGFloat(rows.count)) / CGFloat(rows.count), 14)
             VStack(spacing: g) {
-                Text(module.engine.display)
-                    .font(.system(size: 20, weight: .light, design: .rounded).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Button { module.copyDisplay() } label: {
+                    HStack(spacing: 8) {
+                        if module.copied {
+                            Text("Copied")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.islandFill)
+                                .padding(.horizontal, 8)
+                                .frame(height: 18)
+                                .background(PrimaryPill())
+                                .transition(.opacity)
+                        }
+                        Spacer(minLength: 0)
+                        Text(module.engine.display)
+                            .font(.system(size: 20, weight: .medium, design: .rounded).monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                            .contentTransition(.numericText())
+                            .animation(Animation.snappy(duration: 0.18).fps60, value: module.engine.display)
+                    }
+                    .frame(maxWidth: .infinity)
                     .frame(height: CalculatorLayout.displayHeight)
                     .padding(.horizontal, 4)
-                    .contentTransition(.numericText())
-                    .animation(Animation.snappy(duration: 0.18).fps60, value: module.engine.display)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Click to copy result")
+
                 ForEach(rows.indices, id: \.self) { r in
                     HStack(spacing: g) {
                         ForEach(rows[r], id: \.self) { k in
@@ -90,22 +124,34 @@ struct CalculatorView: View {
     ]
 
     private func key(_ k: Key, width: CGFloat, height: CGFloat) -> some View {
-        Button { press(k) } label: {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return Button { press(k) } label: {
             Text(k.label)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(ink(k))
                 .frame(width: width, height: height)
-                .background(Capsule().fill(fill(k)))
-                .contentShape(Capsule())
+                .background(shape.fill(fill(k)))
+                .contentShape(shape)
         }
         .buttonStyle(PressScaleStyle())
     }
 
     private func fill(_ k: Key) -> Color {
         switch k {
-        case .op(let o) where module.engine.pending == o: Color.primary.opacity(0.85)
-        case .op, .equals: Color.orange
-        case .clear, .sign, .percent: Color.primary.opacity(0.22)
-        default: Color.primary.opacity(0.12)
+        case .op(let o) where module.engine.pending == o: Color.primary
+        case .equals: Color.primary
+        case .op: Color(nsColor: .systemOrange)
+        case .clear, .sign, .percent: Color.primary.opacity(0.2)
+        default: Color.primary.opacity(0.1)
+        }
+    }
+
+    private func ink(_ k: Key) -> Color {
+        switch k {
+        case .op(let o) where module.engine.pending == o: Color.islandFill
+        case .equals: Color.islandFill
+        case .op: Color.white
+        default: Color.primary
         }
     }
 
@@ -126,11 +172,10 @@ struct CalculatorView: View {
 /// shared module size (`ModuleRegistry.uniform`).
 enum CalculatorLayout {
     static let gap: CGFloat = 4
-    static let displayHeight: CGFloat = 22
+    static let displayHeight: CGFloat = 24
     static let wideFrom: CGFloat = 250
 
     static func isWide(width: CGFloat) -> Bool { width >= wideFrom }
-
 }
 
 /// Side placeholder: display + 4×4 keypad (tap the display to clear). Typing works here too while Home is open.
@@ -140,9 +185,10 @@ struct CalculatorCompactView: View {
 
     var body: some View {
         GeometryReader { g in
-            let gap: CGFloat = 3, disp: CGFloat = 18
+            let gap: CGFloat = 4, disp: CGFloat = 20
             let w = (g.size.width - 3 * gap) / 4
             let h = max((g.size.height - disp - 4 * gap) / 4, 10)
+            let keyShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
             VStack(spacing: gap) {
                 Button { module.engine.clear() } label: {
                     Text(module.engine.display)
@@ -157,11 +203,15 @@ struct CalculatorCompactView: View {
                 ForEach(Self.keys, id: \.self) { row in
                     HStack(spacing: gap) {
                         ForEach(row, id: \.self) { k in
+                            let eq = k == "="
+                            let op = Self.isOp(k) && !eq
                             Button { _ = module.engine.type(Self.engineKey(k)) } label: {
-                                Text(k).font(.system(size: 10, weight: .medium, design: .rounded))
+                                Text(k)
+                                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                                    .foregroundStyle(eq ? Color.islandFill : (op ? Color.white : Color.primary))
                                     .frame(width: w, height: h)
-                                    .background(RoundedRectangle(cornerRadius: 5).fill(Self.isOp(k) ? Color.orange : Color.primary.opacity(0.12)))
-                                    .contentShape(Rectangle())
+                                    .background(keyShape.fill(eq ? Color.primary : (op ? Color(nsColor: .systemOrange) : Color.primary.opacity(0.1))))
+                                    .contentShape(keyShape)
                             }
                             .buttonStyle(PressScaleStyle())
                         }

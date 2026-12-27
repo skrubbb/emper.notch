@@ -116,22 +116,22 @@ struct TideMainView: View {
         TimelineView(Tide.schedule(t.isRunning)) { ctx in
             let now = ctx.date
             ZStack {
-                RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.05))
-                HStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: 2) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05))
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
                         modeTabs
                         Text(TimerService.format(t.display(at: now)))
-                            .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
+                            .font(.system(size: 38, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(t.finished ? Tide.warn : Color.primary)
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .contentShape(Rectangle())
                             .gesture(scrubGesture)
                             .help(t.mode == .timer && !t.isRunning ? "Drag left/right: ±5 s" : "")
                     }
-                    .padding(.leading, 14)
                     Spacer(minLength: 8)
-                    controls.padding(.trailing, 14)
+                    controls
                 }
+                .padding(.horizontal, 12)
             }
         }
         .foregroundStyle(Color.primary)
@@ -159,29 +159,48 @@ struct TideMainView: View {
 
     private var controls: some View {
         let adjustable = t.mode == .timer
-        return HStack(spacing: 8) {
-            // Always laid out; hidden outside timer mode so nothing shifts.
-            VStack(spacing: 2) {
-                HStack(spacing: 6) {
+        return VStack(alignment: .trailing, spacing: 8) {
+            HStack(spacing: 8) {
+                // Always laid out; hidden outside timer mode so nothing shifts.
+                HStack(spacing: 4) {
                     circle("minus") { t.adjust(minutes: -1) }
                     circle("plus") { t.adjust(minutes: 1) }
                 }
-                Text("−/+ min").font(.system(size: 8, weight: .medium)).foregroundStyle(Color.primary.opacity(0.45))
+                .opacity(adjustable ? 1 : 0)
+                .allowsHitTesting(adjustable)
+
+                circle("arrow.counterclockwise") { t.reset() }
+                    .opacity(t.isActive ? 1 : 0.45)
+
+                Button { t.toggle() } label: {
+                    Image(systemName: t.isRunning ? "pause.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color.islandFill)
+                        .frame(width: 56, height: 28)
+                        .background(PrimaryPill())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help(t.isRunning ? "Pause" : "Start")
             }
-            .opacity(adjustable ? 1 : 0)
-            .allowsHitTesting(adjustable)
-            circle("arrow.counterclockwise") { t.reset() }
-                .opacity(t.isActive ? 1 : 0.45)
-            Button { t.toggle() } label: {
-                Image(systemName: t.isRunning ? "pause.fill" : "play.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color.islandFill)
-                    .frame(width: 62, height: 32)
-                    .background(PrimaryPill())
-                    .contentShape(Capsule())
+
+            HStack(spacing: 4) {
+                ForEach([5, 15, 25], id: \.self) { mins in
+                    let on = Int(t.timerLength) == mins * 60
+                    Button { t.setLength(Double(mins * 60)) } label: {
+                        Text("\(mins)m")
+                            .font(.system(size: 10, weight: on ? .semibold : .medium).monospacedDigit())
+                            .foregroundStyle(on ? Color.islandFill : Color.primary.opacity(0.7))
+                            .padding(.horizontal, 8)
+                            .frame(height: 20)
+                            .background(Capsule(style: .continuous).fill(on ? Color.primary : Color.primary.opacity(0.1)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                }
             }
-            .buttonStyle(PressScaleStyle())
-            .help(t.isRunning ? "Pause" : "Start")
+            .opacity(adjustable && !t.isActive ? 1 : 0)
+            .allowsHitTesting(adjustable && !t.isActive)
         }
     }
 
@@ -244,7 +263,7 @@ struct TideSideView: View {
                         Button { t.toggle() } label: {
                             Image(systemName: t.isRunning ? "pause.fill" : "play.fill")
                                 .font(.system(size: 10, weight: .bold)).foregroundStyle(Color.islandFill)
-                                .frame(width: 30, height: 20)
+                                .frame(width: 32, height: 20)
                                 .background(PrimaryPill())
                                 .contentShape(Capsule())
                         }

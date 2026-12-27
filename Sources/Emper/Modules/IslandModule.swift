@@ -43,10 +43,10 @@ enum ModuleRegistry {
     /// v0.1.0 release scope: only these features are shown. The other features stay fully in the code and are
     /// switched on again with `defaults write com.skrubbb.emper showExperimental -bool true` (or the
     /// `--experimental` launch argument; self-test and render runs always show everything).
-    static let releaseIDs: Set<String> = [homeID, musicID, screenshotsID, noteID, statsID]  // stats: 0.2.0
+    static let releaseIDs: Set<String> = [homeID, musicID, screenshotsID, noteID, statsID, reminderID]  // stats: 0.2.0, reminder: 0.3.0
     static let showExperimental: Bool = {
         let a = CommandLine.arguments
-        return UserDefaults.standard.bool(forKey: "showExperimental")
+        return AppFlavor.isDev || UserDefaults.standard.bool(forKey: "showExperimental")
             || a.contains("--experimental") || a.contains("--selftest") || a.contains("--render") || a.contains("--bench") || a.contains("--zones")
     }()
 

@@ -5,7 +5,7 @@
 <h1 align="center">Emper Notch</h1>
 
 <p align="center">
-  <a href="https://github.com/skrubbb/emper.notch/releases/download/v0.2.1/Emper-0.2.1.dmg"><img src="https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" height="128"></a>
+  <a href="https://github.com/skrubbb/emper.notch/releases/download/v0.3.0/Emper-0.3.0.dmg"><img src="https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" height="128"></a>
   <br><sub>macOS 14+ · Apple silicon · <a href="#installing-a-build-not-notarized">first-launch steps</a></sub>
 </p>
 
@@ -21,7 +21,7 @@
 
 Emper started as a tool for my own Mac. Synced lyrics, a screenshot shelf and an island on every screen edge are just a few of the things I wanted. It's shaped by what I use every day, so it won't cover every use case. Ideas and issues are welcome.
 
-Status: **early prototype (v0.2.1)**. Expect rough edges.
+Status: **early prototype (v0.3.0)**. Expect rough edges.
 
 ![Emper opening on hover and closing when the pointer leaves](docs/screenshots/hover-unhover.gif)
 
@@ -31,20 +31,21 @@ Status: **early prototype (v0.2.1)**. Expect rough edges.
 
 Emper is a young project. Each feature is marked with how well it has been tested.
 
-| Area | v0.2.1 |
+| Area | v0.3.0 |
 |---|---|
 | Hover / un-hover open and close, edge placement | Tested |
 | Multiple displays (one Emper set per display) | Tested |
 | **Music**: now playing (Spotify, Apple Music, other system media), controls, seek, optional synced lyrics | Tested, **included** |
 | **Quick Note**: one plain-text scratch note, saved locally | Tested, **included** |
 | **Screenshots** shelf | Tested, **included** |
-| **System Stats**: CPU, GPU and memory at a glance, with a shortcut to Activity Monitor | **Included** (new in v0.2.0) |
+| **System Stats**: CPU, GPU and memory at a glance, with a shortcut to Activity Monitor | **Included** (v0.2.0) |
+| **Reminders**: upcoming Apple Reminders list, quick add (+), completion with Undo, repeat, notes, and list picker | Tested, **included** (new in v0.3.0) |
 | **Home**: main and side placeholders (holds the features above) | Included |
 | **Bluetooth toast**: a short notice when a device connects, with battery when macOS reports it (off by default) | **Included** (experimental) |
 | **Full screen**: the Emper shrinks to a thin line with no idle activity; push the cursor against the edge to open it | Included, not yet tested by hand |
 | **Hide in Mission Control** (no permission needed; checked once a second) | Included |
 | **Shrink** button (beside the pencil): keep an Emper as the thin full-screen line until you push the cursor against the edge, for apps macOS doesn't report as full screen | Included, not yet tested by hand |
-| Reminder, Timer, Calculator, Clipboard history, File shelf | In the code, **hidden in v0.2.1** (experimental) |
+| Timer, Calculator, Clipboard history, File shelf | In the code, **hidden in v0.3.0** (experimental) |
 
 **Synced lyrics** (optional, Settings › Music): the current line follows the song under the open Emper, and inside
 the idle Emper.

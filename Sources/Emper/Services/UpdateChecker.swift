@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EmperCore
 import Sparkle
 
 /// In-app updates through Sparkle. Emper itself probes the feed quietly (at launch and once a day) and only
@@ -11,6 +12,8 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     struct Release: Equatable {
         let version: String
+        let date: String
+        let changes: [String]
     }
 
     enum Status: Equatable {
@@ -83,11 +86,19 @@ final class UpdateChecker: NSObject, ObservableObject {
         return s
     }
 
-    fileprivate func found(_ version: String?) {
+    fileprivate func found(_ release: Release?) {
         retried = false
         lastChecked = Date()
-        available = version.map(Release.init(version:))
+        available = release
         status = .upToDate
+    }
+
+    nonisolated private static func formatDate(_ d: Date?) -> String {
+        guard let d else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
     }
 
     fileprivate func failed(_ message: String) {
@@ -107,8 +118,10 @@ extension UpdateChecker: SPUUpdaterDelegate {
     }
 
     nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        let v = item.displayVersionString
-        Task { @MainActor in UpdateChecker.shared.found(v) }
+        let r = Release(version: item.displayVersionString,
+                        date: Self.formatDate(item.date),
+                        changes: Changelog.parseReleaseNotes(item.itemDescription))
+        Task { @MainActor in UpdateChecker.shared.found(r) }
     }
 
     nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
